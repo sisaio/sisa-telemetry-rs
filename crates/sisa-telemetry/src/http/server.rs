@@ -11,7 +11,7 @@ use std::{
 use ::http::{Request, Response};
 use axum::extract::MatchedPath;
 use opentelemetry::{KeyValue, metrics::Histogram};
-use sisa_telemetry_core::{instruments, propagation};
+use sisa_telemetry_core::{attributes, instruments, propagation};
 use tracing::{Instrument, field::Empty};
 
 use crate::carrier::{HeaderExtractor, METER, method_name, rpc_path, rpc_system};
@@ -53,6 +53,9 @@ const GRPC_UNIMPLEMENTED: u32 = 12;
 /// it in its headers, as `rpc.grpc.status_code`. A status in trailers, after a streamed body,
 /// isn't read. Each call records `rpc.server.call.duration`.
 ///
+/// A request with an `x-request-id` header (up to 128 printable characters) has it on its span as
+/// `sisa.request_id`, which every JSON log line inside the span repeats.
+///
 /// Durations are in seconds, until the response headers are ready. Without `init`, the span is a
 /// plain `tracing` span.
 ///
@@ -80,6 +83,14 @@ impl<S> tower_layer::Layer<S> for TraceLayer {
 #[derive(Clone, Debug)]
 pub struct TraceService<S> {
     inner: S,
+}
+
+// The `x-request-id` header, when it is a short printable token: a layer in front (such as
+// tower-http's `SetRequestIdLayer`) sets it, and the span and every log line under it repeat it.
+fn request_id(headers: &::http::HeaderMap) -> Option<&str> {
+    let id = headers.get("x-request-id")?.to_str().ok()?;
+    (!id.is_empty() && id.len() <= 128 && id.bytes().all(|byte| byte.is_ascii_graphic()))
+        .then_some(id)
 }
 
 // What kind of call a request is.
@@ -131,6 +142,7 @@ impl Call {
                     url.path = path,
                     http.response.status_code = Empty,
                     "error.type" = Empty,
+                    "sisa.request_id" = Empty,
                 )
             }
             Self::Rpc {
@@ -148,6 +160,7 @@ impl Call {
                 rpc.grpc.status_code = Empty,
                 http.response.status_code = Empty,
                 "error.type" = Empty,
+                "sisa.request_id" = Empty,
             ),
         }
     }
@@ -230,6 +243,9 @@ where
         let started = Instant::now();
         let call = Call::of(&request);
         let span = call.span(&request);
+        if let Some(id) = request_id(request.headers()) {
+            span.record(attributes::REQUEST_ID, id);
+        }
         propagation::continue_from(&span, &HeaderExtractor(request.headers()));
         let future = span.in_scope(|| self.inner.call(request));
         Box::pin(async move {
