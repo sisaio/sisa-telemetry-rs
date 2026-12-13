@@ -157,3 +157,45 @@ async fn a_connect_call_is_named_after_its_method() {
     );
     assert_eq!(span.status, Status::Unset);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_id_is_kept_only_when_it_is_short_and_printable() {
+    let captured = testing::capture();
+    let ok = || async { "{}" };
+    let base = serve(
+        Router::new()
+            .route("/request-id/kept", get(ok))
+            .route("/request-id/longest", get(ok))
+            .route("/request-id/too-long", get(ok))
+            .route("/request-id/spaced", get(ok))
+            .route("/request-id/empty", get(ok)),
+    )
+    .await;
+    let longest = "a".repeat(128);
+    let too_long = "a".repeat(129);
+    let calls = [
+        ("kept", "req-1"),
+        ("longest", longest.as_str()),
+        ("too-long", too_long.as_str()),
+        ("spaced", "req 1"),
+        ("empty", ""),
+    ];
+    for (path, id) in calls {
+        Client::new()
+            .get(format!("{base}/request-id/{path}"))
+            .header("x-request-id", id)
+            .send()
+            .await
+            .unwrap();
+    }
+
+    let request_id = |path: &str| {
+        let span = captured.span(&format!("GET /request-id/{path}")).unwrap();
+        attribute(&span, "sisa.request_id")
+    };
+    assert_eq!(request_id("kept").as_deref(), Some("req-1"));
+    assert_eq!(request_id("longest"), Some(longest));
+    assert_eq!(request_id("too-long"), None);
+    assert_eq!(request_id("spaced"), None);
+    assert_eq!(request_id("empty"), None);
+}
