@@ -141,6 +141,7 @@ async fn a_connect_call_is_named_after_its_method() {
         .post(format!("{base}/shop.Orders/List"))
         .header("content-type", "application/json")
         .header("connect-protocol-version", "1")
+        .header("x-request-id", "req-1")
         .send()
         .await
         .unwrap();
@@ -149,6 +150,10 @@ async fn a_connect_call_is_named_after_its_method() {
     assert_eq!(
         attribute(&span, "rpc.system").as_deref(),
         Some("connect_rpc")
+    );
+    assert_eq!(
+        attribute(&span, "sisa.request_id").as_deref(),
+        Some("req-1")
     );
     assert_eq!(span.status, Status::Unset);
 }

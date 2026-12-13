@@ -125,7 +125,10 @@ A 5xx status, or for gRPC a `grpc-status` in the response headers of UNKNOWN, DE
 UNIMPLEMENTED, INTERNAL, UNAVAILABLE or DATA_LOSS, marks the span as an error. A `grpc-status`
 sent in trailers after a streamed body isn't read. The RPC metric leaves out `rpc.service` and
 `rpc.method` for UNIMPLEMENTED, since those then come from the caller and are unbounded.
-Durations run until the response headers are ready, not until the body is sent.
+Durations run until the response headers are ready, not until the body is sent. An
+`x-request-id` header of up to 128 printable characters, such as one tower-http's
+`SetRequestIdLayer` sets in front, is recorded on the span as `sisa.request_id`, so the JSON log
+lines of the request carry it with no span of their own.
 
 `TraceClientLayer` opens a client span per call, named `{service}/{method}` from the request
 path, writes the trace headers of that span into the request, and records
