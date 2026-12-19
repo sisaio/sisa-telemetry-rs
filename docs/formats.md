@@ -130,6 +130,22 @@ list. `sisa.tenant` and `otel.metric.overflow` are allowed on every metric.
 | sisa-cache | `cache.get` (sampled) | hit, store | `sisa.cache.requests` | store, result (hit, miss, error) |
 | sisa-runtime | `worker.run {name}` | restarts | `sisa.worker.restarts`, `sisa.runtime.event_loop_lag` (s) | worker |
 
+## Container metrics
+
+`init` reports a container's CPU and memory, read from the process's own cgroup v2 files, with
+the names, units and instruments of .NET's `Microsoft.Extensions.Diagnostics.ResourceMonitoring`
+on Linux and the OpenTelemetry container conventions, so one dashboard reads services in either
+language. The scope is `sisa-telemetry`, and the resource says which service; no attribute but
+`cpu.mode` is added. .NET's request-based metrics are left out, since a request is a Kubernetes
+notion.
+
+| Metric | Instrument (unit) | Attributes | From |
+| --- | --- | --- | --- |
+| `container.cpu.time` | Observable counter (s) | `cpu.mode`: `user`, `system` | `user_usec` and `system_usec` in `cpu.stat` |
+| `container.cpu.limit.utilization` | Observable gauge (1), 0 to 1 | | `usage_usec` in `cpu.stat` since the last export, over the CPUs `cpu.max` allows in that time, or every CPU the process can run on when it says `max` |
+| `container.memory.usage` | Observable up-down counter (By) | | `memory.current` less `inactive_file` in `memory.stat`, what `docker stats` and the kubelet count |
+| `container.memory.limit.utilization` | Observable gauge (1) | | That usage over `memory.max`, or over the host's `MemTotal` when it says `max` |
+
 ## Settings
 
 `TelemetrySettings` deserializes from a `[telemetry]` section; a key left out keeps its default.

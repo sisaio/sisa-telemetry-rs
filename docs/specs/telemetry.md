@@ -98,6 +98,11 @@ pub mod testing {
    export doesn't trace or log itself.
 4. Sets the global tracer provider, meter provider and propagators: W3C trace context, then
    baggage.
+5. In a Linux container on cgroup v2, registers the [container metrics](../formats.md#container-metrics)
+   on the meter provider, under this crate's scope. It finds the process's cgroup from
+   `/proc/self/cgroup` under `/sys/fs/cgroup`, and registers nothing where that cgroup has no
+   `cpu.stat` or `memory.current`: on macOS, under cgroup v1, or in the host's root cgroup. Each
+   export reads the files again, and a file that can't be read skips its metric for that export.
 
 With `enabled = false` only the filter and the fmt layer are installed: no provider, no
 propagator, no exporter.
@@ -190,6 +195,8 @@ crate's own:
 - A JSON log line on stdout also carries the sisa-context fields of its spans and the trace and
   span ids at its top level ([Formats](../formats.md#log-lines)); a pretty line doesn't. The
   OTLP log records of `log.otlp` carry the trace and span ids.
+- The container metrics need no setting and no dependency, and `testing::capture` doesn't
+  register them. They cost five series per process.
 - `testing::capture` and `init` can't share a process: each installs the global subscriber.
 - Tests in one binary share what `capture` holds when they run in one process, as under
   `cargo test`. Give each test's spans and metrics names of their own.

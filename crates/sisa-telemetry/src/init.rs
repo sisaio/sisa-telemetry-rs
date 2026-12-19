@@ -10,6 +10,7 @@ use std::{
 use http::{HeaderMap, HeaderName, HeaderValue};
 use opentelemetry::{
     InstrumentationScope, global,
+    metrics::MeterProvider,
     propagation::{TextMapCompositePropagator, TextMapPropagator},
     trace::TracerProvider,
 };
@@ -261,15 +262,19 @@ fn not_the_exporter() -> FilterFn<impl Fn(&tracing::Metadata<'_>) -> bool + Clon
     filter_fn(|metadata| !from_the_exporter(metadata.target()))
 }
 
+// This crate's scope, on its spans and on the container metrics.
+fn scope() -> InstrumentationScope {
+    InstrumentationScope::builder(env!("CARGO_PKG_NAME"))
+        .with_version(env!("CARGO_PKG_VERSION"))
+        .build()
+}
+
 // The layer that turns `tracing` spans into OpenTelemetry spans; `testing::capture` uses it too.
 pub(crate) fn trace_layer<S>(provider: &SdkTracerProvider) -> impl Layer<S> + use<S>
 where
     S: Subscriber + for<'span> LookupSpan<'span>,
 {
-    let scope = InstrumentationScope::builder(env!("CARGO_PKG_NAME"))
-        .with_version(env!("CARGO_PKG_VERSION"))
-        .build();
-    let tracer: SdkTracer = provider.tracer_with_scope(scope);
+    let tracer: SdkTracer = provider.tracer_with_scope(scope());
     tracing_opentelemetry::layer()
         .with_tracer(tracer)
         .with_filter(not_the_exporter())
@@ -499,6 +504,7 @@ pub fn init(
     global::set_tracer_provider(tracer_provider.clone());
     global::set_text_map_propagator(propagator());
     global::set_meter_provider(meter_provider.clone());
+    crate::container::register(&meter_provider.meter_with_scope(scope()));
     #[cfg(feature = "prometheus")]
     PROMETHEUS_REGISTRY.get_or_init(|| registry);
 
