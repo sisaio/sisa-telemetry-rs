@@ -58,6 +58,7 @@
 
 #[cfg(any(feature = "reqwest", feature = "axum", feature = "tonic"))]
 mod carrier;
+mod container;
 mod context;
 mod error;
 #[cfg(feature = "tonic")]

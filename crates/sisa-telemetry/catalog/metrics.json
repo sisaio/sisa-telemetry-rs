@@ -60,5 +60,27 @@
       "server.port",
       "error.type"
     ]
+  },
+  {
+    "name": "container.cpu.time",
+    "unit": "s",
+    "attributes": [
+      "cpu.mode"
+    ]
+  },
+  {
+    "name": "container.cpu.limit.utilization",
+    "unit": "1",
+    "attributes": []
+  },
+  {
+    "name": "container.memory.usage",
+    "unit": "By",
+    "attributes": []
+  },
+  {
+    "name": "container.memory.limit.utilization",
+    "unit": "1",
+    "attributes": []
   }
 ]
