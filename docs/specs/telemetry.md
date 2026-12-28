@@ -90,8 +90,8 @@ pub mod testing {
    - Logs, with `log.otlp = true`: a third exporter and a logger provider with a batch
      processor.
 3. Installs the global `tracing` subscriber: the filter, a layer that keeps each span's
-   sisa-context fields, the fmt layer (JSON or pretty, on stdout, with those fields and the
-   trace id added to each JSON line), the layer that turns spans into OpenTelemetry spans and,
+   sisa-context fields for JSON only, the stdout formatter (JSON or pretty), the layer
+   that turns spans into OpenTelemetry spans and,
    with `log.otlp`, the layer that turns events into OpenTelemetry log records, with the trace
    and span ids of the span they are in. The last two leave out what the crates the exporters
    run on record (`opentelemetry*`, `tonic`, `hyper`, `hyper_util`, `reqwest`, `h2`), so an
@@ -104,8 +104,8 @@ pub mod testing {
    `cpu.stat` or `memory.current`: on macOS, under cgroup v1, or in the host's root cgroup. Each
    export reads the files again, and a file that can't be read skips its metric for that export.
 
-With `enabled = false` only the filter and the fmt layer are installed: no provider, no
-propagator, no exporter.
+With `enabled = false`, only the filter, stdout formatter and (for JSON) context layer are
+installed. No provider, propagator or exporter is installed.
 
 `init` keeps a handle to the filter it installs, and `reload_log_filter` parses a new one and
 swaps it in for the whole process, spans included. A filter that doesn't parse leaves the

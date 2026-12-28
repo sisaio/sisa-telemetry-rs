@@ -514,7 +514,7 @@ pub fn init(
 
     tracing_subscriber::registry()
         .with(filter)
-        .with(ContextLayer)
+        .with((settings.log.format == LogFormat::Json).then_some(ContextLayer))
         .with(log_layer(settings.log.format))
         .with(providers.as_ref().map(|(tracer, _, _)| trace_layer(tracer)))
         .with(
