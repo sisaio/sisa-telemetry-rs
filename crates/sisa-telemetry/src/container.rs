@@ -125,17 +125,19 @@ impl Cgroup {
 // The CPU used since the last observation, over what the limit allowed in that time, in 0..1.
 #[derive(Debug)]
 struct CpuUtilization {
-    last: Mutex<Option<(u64, Instant)>>,
+    last: Option<(u64, Instant)>,
 }
 
 impl CpuUtilization {
-    fn observe(&self, usage: u64, now: Instant, cpus: f64) -> Option<f64> {
-        let mut last = self.last.lock().ok()?;
-        let previous = last.replace((usage, now));
-        let (previous_usage, previous_time) = previous?;
+    fn observe(&mut self, usage: u64, now: Instant, cpus: f64) -> Option<f64> {
+        if cpus <= 0.0 || self.last.is_some_and(|(_, time)| now <= time) {
+            return None;
+        }
+        let (previous_usage, previous_time) = self.last.replace((usage, now))?;
+        // After a counter reset the new sample is the baseline for the next interval.
+        let used = usage.checked_sub(previous_usage)? as f64 / 1e6;
         let elapsed = now.duration_since(previous_time).as_secs_f64();
-        let used = usage.saturating_sub(previous_usage) as f64 / 1e6;
-        (elapsed > 0.0 && cpus > 0.0).then(|| (used / (elapsed * cpus)).clamp(0.0, 1.0))
+        Some((used / (elapsed * cpus)).clamp(0.0, 1.0))
     }
 }
 
@@ -174,23 +176,25 @@ fn register_cgroup(meter: &Meter, cgroup: Arc<Cgroup>) {
         .build();
 
     let cpu_utilization = Arc::clone(&cgroup);
-    let utilization = CpuUtilization {
-        last: Mutex::new(
-            cpu_utilization
-                .cpu_times()
-                .map(|times| (times.usage, Instant::now())),
-        ),
+    let utilization = Mutex::new(CpuUtilization {
+        last: cpu_utilization
+            .cpu_times()
+            .map(|times| (times.usage, Instant::now())),
+    });
+    // OTLP and Prometheus share this callback. Read usage and time under the same
+    // lock so a delayed reader cannot pair old usage with a newer timestamp.
+    let sample = move || {
+        let mut utilization = utilization.lock().ok()?;
+        let cpus = cpu_utilization.cpu_limit()?;
+        let times = cpu_utilization.cpu_times()?;
+        utilization.observe(times.usage, Instant::now(), cpus)
     };
     meter
         .f64_observable_gauge("container.cpu.limit.utilization")
         .with_unit("1")
         .with_description("CPU used by the container relative to its limit")
         .with_callback(move |observer| {
-            let value = cpu_utilization
-                .cpu_times()
-                .zip(cpu_utilization.cpu_limit())
-                .and_then(|(times, cpus)| utilization.observe(times.usage, Instant::now(), cpus));
-            if let Some(value) = value {
+            if let Some(value) = sample() {
                 observer.observe(value, &[]);
             }
         })
@@ -385,13 +389,42 @@ mod tests {
     #[test]
     fn cpu_utilization_is_relative_to_the_limit() {
         let start = Instant::now();
-        let utilization = CpuUtilization {
-            last: Mutex::new(Some((0, start))),
+        let mut utilization = CpuUtilization {
+            last: Some((0, start)),
         };
 
         // Half a CPU for one second, against a limit of two CPUs.
         let value = utilization.observe(500_000, start + Duration::from_secs(1), 2.0);
 
         assert_eq!(value, Some(0.25));
+    }
+
+    #[test]
+    fn stale_cpu_samples_leave_the_latest_baseline_in_place() {
+        let start = Instant::now();
+        let mut utilization = CpuUtilization {
+            last: Some((0, start)),
+        };
+        let mut sample =
+            |seconds, usage| utilization.observe(usage, start + Duration::from_secs(seconds), 1.0);
+
+        assert_eq!(sample(2, 1_000_000), Some(0.5));
+        assert_eq!(sample(1, 250_000), None);
+        assert_eq!(sample(3, 1_000_000), Some(0.0));
+        assert_eq!(sample(3, 1_500_000), None);
+        assert_eq!(sample(4, 1_500_000), Some(0.5));
+    }
+
+    #[test]
+    fn a_cpu_counter_reset_starts_a_new_interval() {
+        let start = Instant::now();
+        let mut utilization = CpuUtilization {
+            last: Some((2_000_000, start)),
+        };
+        let mut sample =
+            |seconds, usage| utilization.observe(usage, start + Duration::from_secs(seconds), 1.0);
+
+        assert_eq!(sample(1, 100_000), None);
+        assert_eq!(sample(2, 350_000), Some(0.25));
     }
 }

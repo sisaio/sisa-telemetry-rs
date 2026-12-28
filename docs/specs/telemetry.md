@@ -207,7 +207,8 @@ crate's own:
   span ids at its top level ([Formats](../formats.md#log-lines)); a pretty line doesn't. The
   OTLP log records of `log.otlp` carry the trace and span ids.
 - The container metrics need no setting and no dependency, and `testing::capture` doesn't
-  register them. They cost five series per process.
+  register them. They cost five series per process. OTLP and Prometheus share the
+  [CPU utilization baseline](../formats.md#container-metrics) and sample it one at a time.
 - `testing::capture` and `init` can't share a process: each installs the global subscriber.
 - Tests in one binary share what `capture` holds when they run in one process, as under
   `cargo test`. Give each test's spans and metrics names of their own.

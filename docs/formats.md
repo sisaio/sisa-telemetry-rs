@@ -146,9 +146,13 @@ notion.
 | Metric | Instrument (unit) | Attributes | From |
 | --- | --- | --- | --- |
 | `container.cpu.time` | Observable counter (s) | `cpu.mode`: `user`, `system` | `user_usec` and `system_usec` in `cpu.stat` |
-| `container.cpu.limit.utilization` | Observable gauge (1), 0 to 1 | | `usage_usec` in `cpu.stat` since the last export, over the CPUs `cpu.max` allows in that time, or every CPU the process can run on when it says `max` |
+| `container.cpu.limit.utilization` | Observable gauge (1), 0 to 1 | | `usage_usec` in `cpu.stat` since the previous sample, over the CPUs `cpu.max` allows in that time, or every CPU the process can run on when it says `max` |
 | `container.memory.usage` | Observable up-down counter (By) | | `memory.current` less `inactive_file` in `memory.stat`, what `docker stats` and the kubelet count |
 | `container.memory.limit.utilization` | Observable gauge (1) | | That usage over `memory.max`, or over the host's `MemTotal` when it says `max` |
+
+OTLP exports and Prometheus scrapes share one CPU sampling interval. A sample with an equal
+or older timestamp leaves the baseline unchanged. If `usage_usec` decreases, the gauge skips
+that interval and measures from the new counter value on the next collection.
 
 ## Settings
 
