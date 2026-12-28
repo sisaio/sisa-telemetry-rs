@@ -9,7 +9,10 @@ use axum::{
 use reqwest_middleware::{ClientBuilder, reqwest::Client};
 use sisa_telemetry::{
     http::{TraceLayer, TracingMiddleware},
-    opentelemetry::trace::{SpanKind, Status},
+    opentelemetry::{
+        KeyValue,
+        trace::{SpanKind, Status},
+    },
     testing,
 };
 
@@ -94,6 +97,56 @@ async fn a_server_error_marks_the_span() {
     let span = captured.span("GET /broken").unwrap();
     assert!(matches!(span.status, Status::Error { .. }));
     assert_eq!(attribute(&span, "error.type").as_deref(), Some("503"));
+}
+
+#[tokio::test]
+async fn rpc_headers_cannot_turn_route_parameters_into_metric_labels() {
+    let captured = testing::capture();
+    let base = serve(Router::new().route("/items/{id}", get(|| async { "ok" }))).await;
+    let client = Client::new();
+    for id in ["first", "second"] {
+        client
+            .get(format!("{base}/items/{id}"))
+            .header("connect-protocol-version", "1")
+            .send()
+            .await
+            .unwrap();
+    }
+
+    let metric = captured.metric("http.server.request.duration").unwrap();
+    let route = metric.points.iter().find(|point| {
+        point
+            .attributes
+            .contains(&KeyValue::new("http.route", "/items/{id}"))
+    });
+    assert_eq!(route.unwrap().count, 2);
+}
+
+#[tokio::test]
+async fn only_a_registered_rpc_route_supplies_metric_labels() {
+    let captured = testing::capture();
+    let base = serve(Router::new().route("/shop.Stock/Get", post(|| async { "ok" }))).await;
+    for path in ["shop.Stock/Get", "unknown.One/Foo", "unknown.Two/Bar"] {
+        Client::new()
+            .post(format!("{base}/{path}"))
+            .header("content-type", "application/grpc")
+            .send()
+            .await
+            .unwrap();
+    }
+
+    let metric = captured.metric("rpc.server.call.duration").unwrap();
+    assert!(metric.points.iter().any(|point| {
+        point
+            .attributes
+            .contains(&KeyValue::new("rpc.service", "shop.Stock"))
+            && point
+                .attributes
+                .contains(&KeyValue::new("rpc.method", "Get"))
+    }));
+    assert!(metric.points.iter().any(|point| {
+        point.count == 2 && point.attributes == [KeyValue::new("rpc.system", "grpc")]
+    }));
 }
 
 #[tokio::test(flavor = "multi_thread")]

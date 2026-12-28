@@ -125,13 +125,16 @@ include the full URL, so the middleware leaves them out of the span.
 `TraceLayer` opens a server span per request and continues the caller's trace from its headers
 before the inner service runs. A request is an RPC call when its content type starts with
 `application/grpc` (`rpc.system=grpc`) or `application/connect+`, or it has a
-`connect-protocol-version` header (`connect_rpc`), and its path is `/{service}/{method}`. An RPC
-span is named `{service}/{method}` and records `rpc.server.call.duration`; any other request is
-named `{method} {route}`, with the route axum matched, and records `http.server.request.duration`.
+`connect-protocol-version` header (`connect_rpc`), and its path is `/{service}/{method}`.
+Parameterized axum routes always use HTTP conventions. An RPC span is named
+`{service}/{method}` and records `rpc.server.call.duration`.
+Any other request is named `{method} {route}`, with the route axum matched, and records
+`http.server.request.duration`.
 A 5xx status, or for gRPC a `grpc-status` in the response headers of UNKNOWN, DEADLINE_EXCEEDED,
 UNIMPLEMENTED, INTERNAL, UNAVAILABLE or DATA_LOSS, marks the span as an error. A `grpc-status`
-sent in trailers after a streamed body isn't read. The RPC metric leaves out `rpc.service` and
-`rpc.method` for UNIMPLEMENTED, since those then come from the caller and are unbounded.
+sent in trailers after a streamed body isn't read. The RPC metric includes `rpc.service` and
+`rpc.method` only for a static matched route and omits them for UNIMPLEMENTED. Without a
+matched route, as with tonic's server layer, the names appear only on the span.
 Durations run until the response headers are ready, not until the body is sent. An
 `x-request-id` header of up to 128 printable characters, such as one tower-http's
 `SetRequestIdLayer` sets in front, is recorded on the span as `sisa.request_id`, so the JSON log
