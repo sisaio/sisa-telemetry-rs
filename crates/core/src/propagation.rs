@@ -7,8 +7,8 @@
 //! read.
 //!
 //! Call [`link_from`] and [`continue_from`] on a span before it is entered, and before
-//! [`inject`] is called on it: once a span has started, its parent can't change, and both then
-//! log a warning and leave the span as it was.
+//! calling [`inject`] or [`crate::record_error`]. Once a span has started, its parent can't
+//! change. Both helpers then log a warning and leave the span as it was.
 //!
 //! Baggage crosses process boundaries in clear text: never put secrets or personal data in it.
 

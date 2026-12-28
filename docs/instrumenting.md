@@ -39,8 +39,9 @@ async fn place_order(repo: &OrderRepo, cmd: PlaceOrder) -> Result<Order, OrderEr
 }
 ```
 
-`record_error` sets the span's status to `Error` and adds an `exception` event with the error
-and its sources. It writes no log line: log where you handle the error.
+Set the span's parent or link before calling `record_error`. It sets the status to `Error`
+and adds an `exception` event with the error and up to 32 sources. It writes no log line.
+Log where you handle the error.
 
 Tests: `a_field_recorded_later_is_on_the_span`,
 `record_error_fails_the_span_with_the_source_chain`.

@@ -79,11 +79,13 @@ one. The link holds the producer's ids only; it sets no attribute, such as a cor
 span's parent, baggage and sampling decision included. Otherwise it leaves the span as it is, a
 child of the current span if there is one.
 
-Both must run before the span is entered and before `inject` is called on it. On a span that
-has started, each call logs a warning through `tracing` and changes nothing: the span keeps its
-parent and gets no link. [Flows](../flows.md) draws both.
+Call either helper before entering the span or calling `inject` or `record_error`. On a span
+that has started, each call logs a warning through `tracing`. The span keeps its parent and
+gets no link. [Flows](../flows.md) draws both.
 
-`record_error` joins the error and each `source()` under it with `: `, sets the span's status to
+`record_error` skips formatting and source traversal when the span is disabled, has no
+OpenTelemetry layer or isn't recording. Checking the recording state starts the span.
+For a recording span it joins the error and up to 32 sources, sets the span's status to
 `Error` with that text, and adds an [`exception` event](../formats.md#errors-on-spans). It writes
 no log line and records no error type or stack trace. An error whose `Display` already includes
 its source shows that text twice.
