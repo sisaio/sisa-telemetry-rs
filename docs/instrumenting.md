@@ -172,7 +172,9 @@ next.run(request).instrument(span).await
 With the `reqwest` and `axum` features, `http::TracingMiddleware` and `http::TraceLayer` do this,
 with the span names, attributes and duration metrics of the OpenTelemetry conventions.
 `TraceLayer` also serves tonic, through `Server::builder().layer`, and gives gRPC and Connect
-calls the RPC conventions. For outgoing gRPC and Connect calls, the `tonic` feature's
+calls the RPC conventions. Use `Router::layer` in axum so static RPC routes can supply service
+and method labels. With tonic's server layer those names appear only on spans.
+For outgoing gRPC and Connect calls, the `tonic` feature's
 `grpc::TraceClientLayer` wraps a tonic channel, or any tower-based Connect client, the same way.
 
 ```rust

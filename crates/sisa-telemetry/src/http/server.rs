@@ -46,12 +46,14 @@ const GRPC_UNIMPLEMENTED: u32 = 12;
 /// `http.request.method`, `http.route`, `url.path` and `http.response.status_code`. A status of
 /// 500 or more marks it as an error. Each request records `http.server.request.duration`.
 ///
-/// A request with a `application/grpc` content type is a gRPC call, and one with a
+/// On a `/{service}/{method}` path, `application/grpc` identifies gRPC. A request with an
 /// `application/connect+` content type or a `connect-protocol-version` header is a Connect call.
-/// Its span is named `{service}/{method}` and carries `rpc.system` (`grpc` or `connect_rpc`),
+/// Parameterized axum routes always use HTTP conventions.
+/// An RPC span is named `{service}/{method}` and carries `rpc.system` (`grpc` or `connect_rpc`),
 /// `rpc.service` and `rpc.method`, and, for gRPC, the `grpc-status` of a response that carries
 /// it in its headers, as `rpc.grpc.status_code`. A status in trailers, after a streamed body,
-/// isn't read. Each call records `rpc.server.call.duration`.
+/// isn't read. Each call records `rpc.server.call.duration`. Only a static matched route
+/// supplies service and method labels for the metric. UNIMPLEMENTED omits both labels.
 ///
 /// A request with an `x-request-id` header (up to 128 printable characters) has it on its span as
 /// `sisa.request_id`, which every JSON log line inside the span repeats.
@@ -103,24 +105,36 @@ enum Call {
         system: &'static str,
         service: String,
         method: String,
+        registered: bool,
     },
 }
 
 impl Call {
     fn of<B>(request: &Request<B>) -> Self {
+        let route = request
+            .extensions()
+            .get::<MatchedPath>()
+            .map(MatchedPath::as_str);
+        // Outside the router (including tonic), the caller supplies the path. It can name
+        // the span, but only a static route can supply metric labels.
+        let path = route.unwrap_or_else(|| request.uri().path());
         if let Some(system) = rpc_system(request.headers())
-            && let Some((service, method)) = rpc_path(request.uri().path())
+            && !path.contains('{')
+            && let Some((service, method)) = rpc_path(path)
+            && !service.is_empty()
+            && !service.contains('/')
+            && !method.is_empty()
         {
             return Self::Rpc {
                 system,
                 service: service.to_owned(),
                 method: method.to_owned(),
+                registered: route.is_some(),
             };
         }
-        let route = request.extensions().get::<MatchedPath>();
         Self::Http {
             method: method_name(request.method()),
-            route: route.map(|route| route.as_str().to_owned()),
+            route: route.map(str::to_owned),
         }
     }
 
@@ -149,6 +163,7 @@ impl Call {
                 system,
                 service,
                 method,
+                ..
             } => tracing::info_span!(
                 "RPC call",
                 otel.kind = "server",
@@ -189,6 +204,7 @@ impl Call {
                 system,
                 service,
                 method,
+                registered,
             } => {
                 attributes.push(KeyValue::new("rpc.system", system));
                 let response = result.ok();
@@ -204,7 +220,7 @@ impl Call {
                     span.record("rpc.grpc.status_code", code);
                     attributes.push(KeyValue::new("rpc.grpc.status_code", i64::from(code)));
                 }
-                if grpc_status != Some(GRPC_UNIMPLEMENTED) {
+                if registered && grpc_status != Some(GRPC_UNIMPLEMENTED) {
                     attributes.push(KeyValue::new("rpc.service", service));
                     attributes.push(KeyValue::new("rpc.method", method));
                 }
