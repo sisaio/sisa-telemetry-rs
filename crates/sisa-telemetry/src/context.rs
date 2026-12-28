@@ -34,7 +34,7 @@ const CONTEXT_FIELDS: [&str; 5] = [
 struct ContextFields(Vec<(&'static str, String)>);
 
 impl ContextFields {
-    fn keep(&mut self, field: &Field, value: String) {
+    fn keep(&mut self, field: &Field, value: impl FnOnce() -> String) {
         let Some(name) = CONTEXT_FIELDS
             .into_iter()
             .find(|name| *name == field.name())
@@ -42,18 +42,18 @@ impl ContextFields {
             return;
         };
         self.0.retain(|(kept, _)| *kept != name);
-        self.0.push((name, value));
+        self.0.push((name, value()));
     }
 }
 
 // Keeps the last value of each context field a span records.
 impl Visit for ContextFields {
     fn record_str(&mut self, field: &Field, value: &str) {
-        self.keep(field, value.to_owned());
+        self.keep(field, || value.to_owned());
     }
 
     fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
-        self.keep(field, format!("{value:?}"));
+        self.keep(field, || format!("{value:?}"));
     }
 }
 
@@ -194,6 +194,22 @@ mod tests {
 
     use super::*;
     use crate::init::trace_layer;
+
+    #[test]
+    fn ignored_fields_are_never_formatted_by_the_context_layer() {
+        struct Ignored;
+        impl fmt::Debug for Ignored {
+            fn fmt(&self, _: &mut fmt::Formatter<'_>) -> fmt::Result {
+                panic!("the context layer formatted an unrelated field");
+            }
+        }
+
+        let subscriber = tracing_subscriber::registry().with(ContextLayer);
+        tracing::subscriber::with_default(subscriber, || {
+            let span = tracing::info_span!("request", other = ?Ignored);
+            span.record("other", tracing::field::debug(Ignored));
+        });
+    }
 
     // Collects what the fmt layer writes.
     #[derive(Clone, Default)]
