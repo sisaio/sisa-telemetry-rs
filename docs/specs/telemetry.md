@@ -118,7 +118,9 @@ name, such as `_seconds`, and the scope as `otel_scope_name`.
 `TracingMiddleware` opens a client span per request, named after the method, writes the trace
 headers of that span into the request, and records `http.client.request.duration`. `url.full`
 leaves out the credentials, the query and the fragment, which can carry secrets. A status of 400
-or more, or no response, marks the span as an error.
+or more, or no response, marks the span as an error. Without a response, the span and metric
+record `error.type=_OTHER`. The caller gets the original error. Its message and sources can
+include the full URL, so the middleware leaves them out of the span.
 
 `TraceLayer` opens a server span per request and continues the caller's trace from its headers
 before the inner service runs. A request is an RPC call when its content type starts with

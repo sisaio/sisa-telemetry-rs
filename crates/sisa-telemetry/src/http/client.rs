@@ -7,7 +7,7 @@ use reqwest_middleware::{
     Middleware, Next, Result,
     reqwest::{Request, Response},
 };
-use sisa_telemetry_core::{instruments, propagation, record_error};
+use sisa_telemetry_core::{instruments, propagation};
 use tracing::{Instrument, field::Empty};
 
 use crate::carrier::{HeaderInjector, METER, method_name};
@@ -26,8 +26,9 @@ static DURATION: LazyLock<Histogram<f64>> = LazyLock::new(|| {
 /// The span is named after the method and carries `http.request.method`, `server.address`,
 /// `server.port`, `url.full` without its credentials, query or fragment, and
 /// `http.response.status_code`. A status of 400 or more, or no response, marks it as an error,
-/// with `error.type`. Each request also records `http.client.request.duration`, in seconds,
-/// until the response headers arrive.
+/// with `error.type`. If there is no response, the caller gets the original error and the span
+/// records `_OTHER`. Each request records `http.client.request.duration` in seconds until the
+/// response headers arrive.
 ///
 /// Without `init`, the span is a plain `tracing` span and no header is written.
 ///
@@ -91,18 +92,13 @@ impl Middleware for TracingMiddleware {
                     "http.response.status_code",
                     i64::from(status),
                 ));
-                let failed = status >= 400;
-                if failed {
-                    span.record("otel.status_code", "error");
-                }
-                failed.then(|| status.to_string())
+                (status >= 400).then(|| status.to_string())
             }
-            Err(error) => {
-                record_error(&span, error);
-                Some("_OTHER".to_owned())
-            }
+            // The error and its sources can contain the original URL, including its query.
+            Err(_) => Some("_OTHER".to_owned()),
         };
         if let Some(error_type) = error_type {
+            span.record("otel.status_code", "error");
             span.record("error.type", error_type.as_str());
             attributes.push(KeyValue::new("error.type", error_type));
         }
