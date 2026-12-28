@@ -130,6 +130,10 @@ list. `sisa.tenant` and `otel.metric.overflow` are allowed on every metric.
 | sisa-cache | `cache.get` (sampled) | hit, store | `sisa.cache.requests` | store, result (hit, miss, error) |
 | sisa-runtime | `worker.run {name}` | restarts | `sisa.worker.restarts`, `sisa.runtime.event_loop_lag` (s) | worker |
 
+When a gRPC client receives a non-2xx HTTP response without a `grpc-status` header, the
+client span and `rpc.client.call.duration` use the HTTP code as `error.type` (for example,
+`503`). The layer leaves `rpc.grpc.status_code` unset.
+
 ## Container metrics
 
 `init` reports a container's CPU and memory, read from the process's own cgroup v2 files, with
