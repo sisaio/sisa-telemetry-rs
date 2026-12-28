@@ -141,3 +141,48 @@ async fn a_spawned_task_keeps_its_span_only_when_instrumented() {
     assert_eq!(kept.parent_span_id, parent.span_id());
     assert_eq!(lost.parent_span_id, SpanId::INVALID);
 }
+
+#[test]
+fn a_missing_observation_does_not_return_an_old_point() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    let captured = testing::capture();
+    let enabled = Arc::new(AtomicBool::new(true));
+    let observe = enabled.clone();
+    let meter = instruments::meter("snapshot", "1");
+    meter
+        .u64_observable_gauge("orders.pending")
+        .with_callback(move |gauge| {
+            if observe.load(Ordering::Relaxed) {
+                gauge.observe(3, &[]);
+            }
+        })
+        .build();
+
+    assert_eq!(captured.metric("orders.pending").unwrap().total(), 3.0);
+    enabled.store(false, Ordering::Relaxed);
+    assert!(captured.metric("orders.pending").is_none());
+}
+
+#[test]
+fn concurrent_metric_reads_keep_cumulative_totals() {
+    let captured = testing::capture();
+    let counter = instruments::meter("snapshot", "1")
+        .u64_counter("orders.read")
+        .build();
+    counter.add(1, &[]);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                for _ in 0..8 {
+                    assert_eq!(captured.metric("orders.read").unwrap().total(), 1.0);
+                }
+            });
+        }
+    });
+    counter.add(2, &[]);
+    assert_eq!(captured.metric("orders.read").unwrap().total(), 3.0);
+}

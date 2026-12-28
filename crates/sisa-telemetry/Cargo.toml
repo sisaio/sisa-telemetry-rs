@@ -18,7 +18,11 @@ workspace = true
 default = []
 # `testing::capture()`: in-memory exporters to assert on spans and metrics in tests, and the check
 # against the metric catalog. For dev-dependencies only.
-testing = ["opentelemetry_sdk/testing", "dep:serde_json"]
+testing = [
+    "opentelemetry_sdk/testing",
+    "opentelemetry_sdk/experimental_metrics_custom_reader",
+    "dep:serde_json",
+]
 
 # `prometheus_text()`: the metrics in the Prometheus text format, for an admin port's `/metrics`.
 prometheus = ["dep:opentelemetry-prometheus", "dep:prometheus"]

@@ -22,14 +22,19 @@
 //! `cargo test`: give each test's spans and metrics names of their own, or run the tests with
 //! cargo-nextest, which gives each test a process.
 
-use std::sync::OnceLock;
+use std::{
+    sync::{Arc, OnceLock, Weak},
+    time::Duration,
+};
 
 use opentelemetry::{KeyValue, global};
 pub use opentelemetry_sdk::trace::SpanData;
 use opentelemetry_sdk::{
+    error::OTelSdkResult,
     metrics::{
-        InMemoryMetricExporter, SdkMeterProvider,
-        data::{AggregatedMetrics, Metric, MetricData},
+        InstrumentKind, ManualReader, Pipeline, SdkMeterProvider, Temporality,
+        data::{AggregatedMetrics, Metric, MetricData, ResourceMetrics},
+        reader::MetricReader,
     },
     trace::{InMemorySpanExporter, SdkTracerProvider},
 };
@@ -241,13 +246,38 @@ fn catalog_problems(metric: &CapturedMetric, catalog: &[CatalogEntry]) -> Vec<St
     problems
 }
 
-/// A handle to what the test binary has recorded since [`capture`] or the last
-/// [`clear`](Self::clear).
+// The provider owns its reader. Share it with the test so each lookup collects
+// directly from the same cumulative pipeline without retaining earlier exports.
+#[derive(Clone, Debug, Default)]
+struct SharedReader(Arc<ManualReader>);
+
+impl MetricReader for SharedReader {
+    fn register_pipeline(&self, pipeline: Weak<Pipeline>) {
+        self.0.register_pipeline(pipeline);
+    }
+
+    fn collect(&self, metrics: &mut ResourceMetrics) -> OTelSdkResult {
+        self.0.collect(metrics)
+    }
+
+    fn force_flush(&self) -> OTelSdkResult {
+        self.0.force_flush()
+    }
+
+    fn shutdown_with_timeout(&self, timeout: Duration) -> OTelSdkResult {
+        self.0.shutdown_with_timeout(timeout)
+    }
+
+    fn temporality(&self, kind: InstrumentKind) -> Temporality {
+        self.0.temporality(kind)
+    }
+}
+
+/// A handle to the test binary's captured spans and current metrics.
 #[derive(Debug, Clone)]
 pub struct Captured {
     spans: InMemorySpanExporter,
-    metrics: InMemoryMetricExporter,
-    meter_provider: SdkMeterProvider,
+    metrics: SharedReader,
 }
 
 impl Captured {
@@ -263,21 +293,25 @@ impl Captured {
         self.spans().into_iter().rfind(|span| span.name == name)
     }
 
-    /// The metric with this name as it stands now, if anything was recorded on it.
-    pub fn metric(&self, name: &str) -> Option<CapturedMetric> {
-        _ = self.meter_provider.force_flush();
-        let exports = self.metrics.get_finished_metrics().unwrap_or_default();
-        // Metrics are cumulative, so the last export holds the current values.
-        exports.iter().rev().find_map(|export| {
-            export
-                .scope_metrics()
-                .flat_map(|scope| scope.metrics())
-                .find(|metric| metric.name() == name)
-                .map(captured_metric)
-        })
+    fn snapshot(&self) -> Result<ResourceMetrics, String> {
+        let mut metrics = ResourceMetrics::default();
+        self.metrics
+            .collect(&mut metrics)
+            .map_err(|error| format!("metric collection failed: {error}"))?;
+        Ok(metrics)
     }
 
-    /// Checks every metric recorded so far against the metric catalog, so a sisa crate's test
+    /// The named metric in a fresh collection, or `None` if absent or collection failed.
+    pub fn metric(&self, name: &str) -> Option<CapturedMetric> {
+        self.snapshot()
+            .ok()?
+            .scope_metrics()
+            .flat_map(|scope| scope.metrics())
+            .find(|metric| metric.name() == name)
+            .map(captured_metric)
+    }
+
+    /// Checks every current metric against the metric catalog, so a sisa crate's test
     /// catches a metric that dashboards wouldn't find.
     ///
     /// The catalog is `crate_catalog`, the JSON of the calling crate's own
@@ -305,15 +339,12 @@ impl Captured {
     ///
     /// # Errors
     ///
-    /// Every problem found, one per line, or what is wrong with `crate_catalog`.
+    /// Returns catalog errors, collection failures or each metric problem on a separate line.
     pub fn check_catalog(&self, crate_catalog: &str) -> Result<(), String> {
         let catalog = catalog(crate_catalog)?;
-        _ = self.meter_provider.force_flush();
-        let exports = self.metrics.get_finished_metrics().unwrap_or_default();
-        let problems: Vec<String> = exports
-            .last()
-            .into_iter()
-            .flat_map(|export| export.scope_metrics())
+        let problems: Vec<String> = self
+            .snapshot()?
+            .scope_metrics()
             .flat_map(|scope| scope.metrics())
             .flat_map(|metric| catalog_problems(&captured_metric(metric), &catalog))
             .collect();
@@ -324,23 +355,22 @@ impl Captured {
         }
     }
 
-    /// Forgets the spans captured so far, and the metric exports. Instruments keep their running
+    /// Forgets the spans captured so far. Instruments keep their running
     /// totals: a counter doesn't go back to zero. It empties what every test of the process
     /// captured, so under `cargo test` keep a test that calls it in a binary of its own.
     pub fn clear(&self) {
         self.spans.reset();
-        self.metrics.reset();
     }
 }
 
 fn install() -> Captured {
     let spans = InMemorySpanExporter::default();
-    let metrics = InMemoryMetricExporter::default();
+    let metrics = SharedReader::default();
     let tracer_provider = SdkTracerProvider::builder()
         .with_simple_exporter(spans.clone())
         .build();
     let meter_provider = SdkMeterProvider::builder()
-        .with_periodic_exporter(metrics.clone())
+        .with_reader(metrics.clone())
         .with_view(cardinality_view(2000))
         .build();
 
@@ -349,17 +379,13 @@ fn install() -> Captured {
         .try_init()
         .expect("capture() runs before anything else installs a global tracing subscriber");
     global::set_tracer_provider(tracer_provider);
-    global::set_meter_provider(meter_provider.clone());
+    global::set_meter_provider(meter_provider);
     global::set_text_map_propagator(propagator());
 
-    Captured {
-        spans,
-        metrics,
-        meter_provider,
-    }
+    Captured { spans, metrics }
 }
 
-/// Installs in-memory exporters once per test binary and returns a handle to read them.
+/// Installs in-memory capture once per test binary and returns a handle to read them.
 ///
 /// The first call installs the global `tracing` subscriber, the tracer and meter providers and
 /// the W3C propagators, as [`init`](crate::init) does, with nothing exported and no log
@@ -376,6 +402,21 @@ pub fn capture() -> Captured {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catalog_checks_report_collection_failures() {
+        let captured = Captured {
+            spans: InMemorySpanExporter::default(),
+            metrics: SharedReader::default(),
+        };
+        let provider = SdkMeterProvider::builder()
+            .with_reader(captured.metrics.clone())
+            .build();
+        provider.shutdown().unwrap();
+        let error = captured.check_catalog("[]").unwrap_err();
+        assert!(error.contains("metric collection failed"));
+        assert!(captured.metric("absent").is_none());
+    }
 
     fn metric(
         name: &str,

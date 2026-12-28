@@ -73,7 +73,7 @@ pub mod testing {
 | `TelemetryError` | Why `init` or `shutdown` failed |
 | Feature `prometheus`: `prometheus_text` | The metrics in the Prometheus text format, for an admin port's `/metrics` handler |
 | Feature `tonic`: `grpc::TraceClientLayer` | A client span on each outgoing gRPC or Connect call, with the trace headers written into the request, for a tonic channel or a tower-based Connect client |
-| Feature `testing`: `testing::capture`, `Captured`, `CapturedMetric`, `CapturedPoint`, `SpanData` | In-memory exporters for tests, as a dev-dependency, and `check_catalog`, which checks the captured metrics against the calling crate's [metric catalog](../formats.md#span-and-metric-names-per-crate) and the shared one |
+| Feature `testing`: `testing::capture`, `Captured`, `CapturedMetric`, `CapturedPoint`, `SpanData` | In-memory capture for tests, as a dev-dependency, and `check_catalog`, which checks the captured metrics against the calling crate's [metric catalog](../formats.md#span-and-metric-names-per-crate) and the shared one |
 
 ## Behaviour
 
@@ -180,13 +180,16 @@ direct call is expected to wait out its budget, since it blocks the only thread 
 the export.
 
 `testing::capture()` installs, once per test binary, a tracer provider with an in-memory
-exporter that takes each span as it ends, a meter provider with an in-memory exporter and a
+exporter that takes each span as it ends, a meter provider with an on-demand reader and a
 cardinality limit of 2000, the same OpenTelemetry layer and the same propagators. The sampler is
 the SDK's default: every new trace is kept, and a span continued from headers that say "not
 sampled" is not. It installs no log filter and no fmt layer, so every span is created and no
-log line is printed. Later calls return
-the same handle. `Captured::metric` flushes the meter provider and reads the last export.
-`Captured::check_catalog` does the same for every metric, and compares each one named `sisa.*` or
+log line is printed. Later calls return the same handle.
+
+`Captured::metric` collects a fresh snapshot on the calling thread. It retains no export
+history and returns `None` if collection fails or the metric is absent. Counters keep their
+cumulative totals across reads and `clear`. A failed collection fails the catalog check.
+`Captured::check_catalog` collects once and compares each metric named `sisa.*` or
 listed in the catalog with its entry there. The catalog is the calling crate's own file, passed
 in as JSON, and the shared convention metrics in this crate's `catalog/metrics.json`, which is
 compiled in. A crate file that doesn't parse, or lists a shared metric again, fails the check
