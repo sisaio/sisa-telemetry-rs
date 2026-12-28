@@ -168,7 +168,7 @@ the key.
 | `otlp.protocol` | `grpc` | `grpc` or `http/protobuf` | `OTEL_EXPORTER_OTLP_PROTOCOL` |
 | `otlp.headers` | none | Headers on every export, for a backend's API key. Their values are secret. gRPC takes them literally. HTTP decodes percent escapes once, so write `%25` for a literal percent sign | `OTEL_EXPORTER_OTLP_HEADERS` adds to them. Set a name in one place only: for a name in both, the HTTP exporter sends the variable's value, and what the gRPC one sends isn't checked |
 | `traces.sampler` | `parentbased_traceidratio` | `always_on`, `always_off`, `traceidratio`, `parentbased_always_on`, `parentbased_always_off` or `parentbased_traceidratio`. The default respects the caller's decision and samples new traces by ratio | `OTEL_TRACES_SAMPLER`, with `OTEL_TRACES_SAMPLER_ARG` |
-| `traces.ratio` | `1.0` | The share of traces the ratio samplers keep; below 0 keeps none and above 1 keeps all. Set about `0.1` in production, and use the Collector's tail sampling to keep every error and slow trace | `OTEL_TRACES_SAMPLER_ARG`, when `OTEL_TRACES_SAMPLER` is set |
+| `traces.ratio` | `1.0` | The fraction of traces kept by ratio samplers. Below 0 keeps none and above 1 keeps all | `OTEL_TRACES_SAMPLER_ARG`, when `OTEL_TRACES_SAMPLER` is set |
 | `traces.capture_sql` | `false` | Whether a database span carries its parameterized statement, never its bind values. The sisa crates that make database spans read it; `init` doesn't | |
 | `metrics.interval` | `30s` | How often metrics are pushed: a whole number and `ms`, `s`, `m` or `h` | `OTEL_METRIC_EXPORT_INTERVAL`, in milliseconds |
 | `metrics.cardinality_limit` | `2000` | The most attribute sets one instrument keeps; the rest share one point with the attribute `otel.metric.overflow` | |
@@ -177,6 +177,12 @@ the key.
 | `log.filter` | `info,sqlx=warn,hyper=warn` | `EnvFilter` syntax: a default level, then `target=level` pairs. It filters the traces too: a span below its level is never created. `reload_log_filter` replaces it at runtime. `RUST_LOG` is not read | |
 | `log.otlp` | `false` | Whether logs are also exported over OTLP, as log records with the trace and span ids of the span they are in. Stdout keeps every line, so a backend that also collects stdout gets each log twice: pick one path. It takes `enabled = true` | |
 | `resource.attributes` | none | Extra resource attributes, such as the cluster and the region | `OTEL_RESOURCE_ATTRIBUTES`, key by key |
+
+In the example below, the SDK samples about 10% of new traces before it knows whether a
+request will fail or run slowly. The Collector can apply tail sampling only to traces it
+receives. To let it evaluate every new trace, use `ratio = 1.0` and provision the network
+and Collector for the extra traffic. The default parent-based sampler still follows the
+upstream decision for an existing trace.
 
 ```toml
 [telemetry]
