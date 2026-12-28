@@ -99,7 +99,9 @@ pub struct OtlpSettings {
     /// gRPC by default. `OTEL_EXPORTER_OTLP_PROTOCOL` wins.
     pub protocol: OtlpProtocol,
     /// Headers sent with every export, such as a SaaS backend's API key. `Debug` shows their
-    /// names only. `OTEL_EXPORTER_OTLP_HEADERS` adds to them; set a name in one place only.
+    /// names only. gRPC takes values literally. HTTP decodes percent escapes once, so use
+    /// `%25` for a literal percent sign. `init` rejects invalid names and values.
+    /// `OTEL_EXPORTER_OTLP_HEADERS` adds to them. Set a name in one place only.
     pub headers: BTreeMap<String, String>,
 }
 

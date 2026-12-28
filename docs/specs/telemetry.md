@@ -154,8 +154,10 @@ a value given in code would win over them, so `init` passes a setting on only wh
 is unset. `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_SERVICE_NAME` it reads itself.
 
 An HTTP exporter takes an endpoint given in code as it is, so `init` adds `/v1/traces` and
-`/v1/metrics`, and `/v1/logs`, to `otlp.endpoint`. The headers go out as gRPC metadata, marked sensitive, or as
-HTTP headers.
+`/v1/metrics`, and `/v1/logs`, to `otlp.endpoint`. Before building any exporter, `init` checks the
+configured header names and values for the selected transport. gRPC sends literal values as
+sensitive metadata. HTTP checks the result of the exporter's single percent-decoding pass.
+If decoding fails, the exporter uses the original value and `init` checks that instead.
 
 `TelemetryGuard::shutdown(budget)` calls the tracer provider's `shutdown_with_timeout(budget)`,
 which flushes the span queue, then the logger provider's with what is left of the budget, and
