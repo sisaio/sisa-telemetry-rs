@@ -223,8 +223,10 @@ fn placing_an_order_is_counted() {
   own process.
 - A binary calls `capture()` or `init`, never both.
 
-- `clear()` empties what every test of the process captured: keep a test that calls it in a
-  binary of its own.
+- Each metric lookup collects a fresh snapshot. Observable callbacks run on the calling
+  thread, so avoid reading captured metrics inside a callback.
+- `clear()` forgets captured spans across the process. It preserves cumulative metric totals.
+  Keep a test that calls it in a binary of its own.
 
 Tests: `capture_sees_a_counter_added_after_it`, `clear_forgets_the_captured_spans`.
 
