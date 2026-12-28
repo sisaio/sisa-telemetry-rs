@@ -37,9 +37,10 @@ static DURATION: LazyLock<Histogram<f64>> = LazyLock::new(|| {
 /// `connect-protocol-version` header, and `grpc` otherwise.
 ///
 /// A `grpc-status` in the response headers is recorded as `rpc.grpc.status_code`, and any
-/// status but OK marks the span as an error. A Connect call records its
-/// `http.response.status_code`, and 400 or more marks it as an error, as does no response. A
-/// status in trailers, after a streamed body, isn't read. Each call records
+/// status but OK marks the span as an error. Without a gRPC status header, a non-2xx HTTP
+/// response to a gRPC call sets `error.type` to the HTTP status code on the span and metric.
+/// A Connect call records `http.response.status_code` and treats 400 or more as an error.
+/// No response marks either kind of call as an error. The layer reads no trailers. It records
 /// `rpc.client.call.duration`, in seconds, until the response headers arrive.
 ///
 /// Without `init`, the span is a plain `tracing` span and no header is written.
@@ -173,6 +174,10 @@ where
                     }
                     match grpc_status {
                         _ if system == "connect_rpc" && status >= 400 => Some(status.to_string()),
+                        // A proxy can return an HTTP failure without a gRPC status.
+                        None if system == "grpc" && !response.status().is_success() => {
+                            Some(status.to_string())
+                        }
                         Some(0) | None => None,
                         Some(code) => Some(code.to_string()),
                     }

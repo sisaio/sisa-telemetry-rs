@@ -145,7 +145,11 @@ path, writes the trace headers of that span into the request, and records
 `rpc.client.call.duration`. `rpc.system` is `connect_rpc` for a request with an
 `application/connect+` content type or a `connect-protocol-version` header, and `grpc`
 otherwise. Any `grpc-status` but OK in the response headers, a Connect response of 400 or more,
-or no response marks the span as an error. A tonic channel adds the authority below the layer,
+or no response marks the span as an error. For gRPC, a non-2xx HTTP response without a
+`grpc-status` header also marks the span as an error. The span and duration metric then use
+the HTTP status code as `error.type`. A 2xx response can still carry its gRPC status in trailers.
+
+A tonic channel adds the authority below the layer,
 so the calls of a generated client carry only a path: a layer made with `for_server` records the
 server it names as `server.address` and `server.port`, and one made with `default` records
 neither. A URI with an authority wins over the named server. As on the server, a `grpc-status` in trailers isn't

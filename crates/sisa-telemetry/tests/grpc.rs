@@ -220,3 +220,74 @@ async fn a_connect_error_marks_the_span_whatever_grpc_status_says() {
     assert!(matches!(client.status, Status::Error { .. }));
     assert_eq!(attribute(&client, "error.type").as_deref(), Some("503"));
 }
+
+#[tokio::test]
+async fn grpc_uses_http_failures_only_when_the_status_header_is_missing() {
+    use axum::{body::Body, http::StatusCode};
+    use http_body_util::BodyExt;
+    use sisa_telemetry::opentelemetry::KeyValue;
+
+    let captured = testing::capture();
+    let streaming = || async {
+        Body::new(Full::new(Bytes::from_static(b"data")).with_trailers(async {
+            let mut trailers = HeaderMap::new();
+            trailers.insert("grpc-status", "0".parse().unwrap());
+            Some(Ok(trailers))
+        }))
+    };
+    let base = serve(
+        Router::new()
+            .route("/proxy/Gateway", post(|| async { StatusCode::BAD_GATEWAY }))
+            .route(
+                "/proxy/Unavailable",
+                post(|| async { StatusCode::SERVICE_UNAVAILABLE }),
+            )
+            .route("/proxy/Streaming", post(streaming))
+            .route(
+                "/proxy/Explicit",
+                post(|| async { (StatusCode::SERVICE_UNAVAILABLE, [("grpc-status", "14")]) }),
+            ),
+    )
+    .await;
+
+    for (method, expected) in [
+        ("Gateway", Some("502")),
+        ("Unavailable", Some("503")),
+        ("Streaming", None),
+        ("Explicit", Some("14")),
+    ] {
+        let name = format!("proxy/{method}");
+        call(
+            format!("{base}/{name}"),
+            &[("content-type", "application/grpc")],
+        )
+        .await;
+        let span = captured
+            .spans()
+            .into_iter()
+            .find(|span| span.name == name && span.span_kind == SpanKind::Client)
+            .unwrap();
+        assert_eq!(
+            matches!(span.status, Status::Error { .. }),
+            expected.is_some(),
+            "{name}"
+        );
+        assert_eq!(attribute(&span, "error.type").as_deref(), expected);
+
+        let metric = captured.metric("rpc.client.call.duration").unwrap();
+        let point = metric
+            .points
+            .iter()
+            .find(|point| {
+                point
+                    .attributes
+                    .contains(&KeyValue::new("rpc.method", method))
+            })
+            .unwrap();
+        let error = point
+            .attributes
+            .iter()
+            .find(|attr| attr.key.as_str() == "error.type");
+        assert_eq!(error.map(|attr| attr.value.as_str()).as_deref(), expected);
+    }
+}
