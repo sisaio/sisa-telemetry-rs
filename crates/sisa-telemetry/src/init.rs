@@ -733,6 +733,24 @@ mod tests {
 
     #[test]
     fn the_exporters_own_spans_stay_out_of_the_traces() {
+        let spans = opentelemetry_sdk::trace::InMemorySpanExporter::default();
+        let provider = SdkTracerProvider::builder()
+            .with_simple_exporter(spans.clone())
+            .build();
+        let subscriber = tracing_subscriber::registry().with(trace_layer(&provider));
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::info_span!(target: "orders", "handle").in_scope(|| {
+                tracing::info_span!(target: "hyper::client", "export").in_scope(|| {});
+            });
+        });
+
+        let exported = spans.get_finished_spans().unwrap();
+        assert_eq!(exported.len(), 1);
+        assert_eq!(exported[0].name, "handle");
+    }
+
+    #[test]
+    fn exporter_targets_match_module_boundaries() {
         assert!(from_the_exporter("opentelemetry_sdk::trace"));
         assert!(from_the_exporter("h2::proto"));
         assert!(from_the_exporter("hyper"));

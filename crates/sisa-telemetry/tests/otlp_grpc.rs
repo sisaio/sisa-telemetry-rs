@@ -26,8 +26,9 @@ async fn init_exports_spans_metrics_and_logs_over_grpc() {
     tracing::info_span!("exported_over_grpc").in_scope(|| {
         let meter = instruments::meter("otlp-grpc-test", "0.1.0");
         meter.u64_counter("exports.counted").build().add(1, &[]);
-        tracing::info!("logged_over_grpc");
     });
+    // Outside the span so its events cannot satisfy the log assertion.
+    tracing::info!("logged_over_grpc");
     // The last export runs on this runtime, so the wait for it goes on a blocking thread.
     tokio::task::spawn_blocking(move || telemetry.shutdown(Duration::from_secs(10)))
         .await
