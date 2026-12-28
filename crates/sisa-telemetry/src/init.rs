@@ -150,16 +150,47 @@ fn sampler(traces: &TracesSettings, variable: impl Fn(&str) -> Option<String>) -
     })
 }
 
-// The settings' headers as gRPC metadata, marked sensitive so they stay out of debug output.
-fn metadata(otlp: &OtlpSettings) -> Result<MetadataMap, TelemetryError> {
-    let mut headers = HeaderMap::new();
+// The HTTP builder percent-decodes values once, falling back to the original string
+// when an escape or the resulting UTF-8 is invalid. Validate the same bytes it sends.
+fn decoded_header(value: &str) -> Option<String> {
+    let (prefix, rest) = value.split_once('%')?;
+    let mut bytes = prefix.as_bytes().to_vec();
+    for part in rest.split('%') {
+        let (hex, suffix) = part.split_at_checked(2)?;
+        bytes.push(u8::from_str_radix(hex, 16).ok()?);
+        bytes.extend_from_slice(suffix.as_bytes());
+    }
+    String::from_utf8(bytes).ok()
+}
+
+// Validate once before building any exporter. Only gRPC metadata carries a sensitivity flag.
+enum Headers {
+    Grpc(MetadataMap),
+    Http(HashMap<String, String>),
+}
+
+fn headers(otlp: &OtlpSettings, protocol: OtlpProtocol) -> Result<Headers, TelemetryError> {
+    let mut metadata = HeaderMap::new();
     for (name, value) in &otlp.headers {
         let invalid = || TelemetryError::Header { name: name.clone() };
-        let mut value = HeaderValue::from_str(value).map_err(|_| invalid())?;
-        value.set_sensitive(true);
-        headers.insert(HeaderName::from_str(name).map_err(|_| invalid())?, value);
+        let name = HeaderName::from_str(name).map_err(|_| invalid())?;
+        match protocol {
+            OtlpProtocol::Grpc => {
+                let mut value = HeaderValue::from_str(value).map_err(|_| invalid())?;
+                value.set_sensitive(true);
+                metadata.insert(name, value);
+            }
+            OtlpProtocol::HttpProtobuf => {
+                let decoded = decoded_header(value);
+                HeaderValue::from_str(decoded.as_deref().unwrap_or(value))
+                    .map_err(|_| invalid())?;
+            }
+        }
     }
-    Ok(MetadataMap::from_headers(headers))
+    Ok(match protocol {
+        OtlpProtocol::Grpc => Headers::Grpc(MetadataMap::from_headers(metadata)),
+        OtlpProtocol::HttpProtobuf => Headers::Http(HashMap::from_iter(otlp.headers.clone())),
+    })
 }
 
 fn exporter_error(error: opentelemetry_otlp::ExporterBuildError) -> TelemetryError {
@@ -167,25 +198,24 @@ fn exporter_error(error: opentelemetry_otlp::ExporterBuildError) -> TelemetryErr
 }
 
 fn span_exporter(
-    otlp: &OtlpSettings,
-    protocol: OtlpProtocol,
+    endpoint: Option<String>,
+    headers: &Headers,
 ) -> Result<SpanExporter, TelemetryError> {
-    let endpoint = endpoint(otlp, protocol, &TRACES, environment);
-    match protocol {
-        OtlpProtocol::Grpc => {
+    match headers {
+        Headers::Grpc(metadata) => {
             let builder = SpanExporter::builder()
                 .with_tonic()
-                .with_metadata(metadata(otlp)?);
+                .with_metadata(metadata.clone());
             match endpoint {
                 Some(endpoint) => builder.with_endpoint(endpoint).build(),
                 None => builder.build(),
             }
         }
-        OtlpProtocol::HttpProtobuf => {
+        Headers::Http(values) => {
             let builder = SpanExporter::builder()
                 .with_http()
                 .with_protocol(Protocol::HttpBinary)
-                .with_headers(HashMap::from_iter(otlp.headers.clone()));
+                .with_headers(values.clone());
             match endpoint {
                 Some(endpoint) => builder.with_endpoint(endpoint).build(),
                 None => builder.build(),
@@ -196,25 +226,24 @@ fn span_exporter(
 }
 
 fn metric_exporter(
-    otlp: &OtlpSettings,
-    protocol: OtlpProtocol,
+    endpoint: Option<String>,
+    headers: &Headers,
 ) -> Result<MetricExporter, TelemetryError> {
-    let endpoint = endpoint(otlp, protocol, &METRICS, environment);
-    match protocol {
-        OtlpProtocol::Grpc => {
+    match headers {
+        Headers::Grpc(metadata) => {
             let builder = MetricExporter::builder()
                 .with_tonic()
-                .with_metadata(metadata(otlp)?);
+                .with_metadata(metadata.clone());
             match endpoint {
                 Some(endpoint) => builder.with_endpoint(endpoint).build(),
                 None => builder.build(),
             }
         }
-        OtlpProtocol::HttpProtobuf => {
+        Headers::Http(values) => {
             let builder = MetricExporter::builder()
                 .with_http()
                 .with_protocol(Protocol::HttpBinary)
-                .with_headers(HashMap::from_iter(otlp.headers.clone()));
+                .with_headers(values.clone());
             match endpoint {
                 Some(endpoint) => builder.with_endpoint(endpoint).build(),
                 None => builder.build(),
@@ -225,25 +254,24 @@ fn metric_exporter(
 }
 
 fn log_exporter(
-    otlp: &OtlpSettings,
-    protocol: OtlpProtocol,
+    endpoint: Option<String>,
+    headers: &Headers,
 ) -> Result<LogExporter, TelemetryError> {
-    let endpoint = endpoint(otlp, protocol, &LOGS, environment);
-    match protocol {
-        OtlpProtocol::Grpc => {
+    match headers {
+        Headers::Grpc(metadata) => {
             let builder = LogExporter::builder()
                 .with_tonic()
-                .with_metadata(metadata(otlp)?);
+                .with_metadata(metadata.clone());
             match endpoint {
                 Some(endpoint) => builder.with_endpoint(endpoint).build(),
                 None => builder.build(),
             }
         }
-        OtlpProtocol::HttpProtobuf => {
+        Headers::Http(values) => {
             let builder = LogExporter::builder()
                 .with_http()
                 .with_protocol(Protocol::HttpBinary)
-                .with_headers(HashMap::from_iter(otlp.headers.clone()));
+                .with_headers(values.clone());
             match endpoint {
                 Some(endpoint) => builder.with_endpoint(endpoint).build(),
                 None => builder.build(),
@@ -434,6 +462,9 @@ pub fn init(
         if protocol == OtlpProtocol::Grpc && tokio::runtime::Handle::try_current().is_err() {
             return Err(TelemetryError::NoRuntime);
         }
+        let headers = headers(&settings.otlp, protocol)?;
+        let endpoint_for =
+            |signal: &Signal| endpoint(&settings.otlp, protocol, signal, environment);
         let resource = resource.build(
             &settings.resource.attributes,
             environment("OTEL_SERVICE_NAME"),
@@ -441,12 +472,13 @@ pub fn init(
 
         let mut tracer_provider = SdkTracerProvider::builder()
             .with_resource(resource.clone())
-            .with_batch_exporter(span_exporter(&settings.otlp, protocol)?);
+            .with_batch_exporter(span_exporter(endpoint_for(&TRACES), &headers)?);
         if let Some(sampler) = sampler(&settings.traces, environment) {
             tracer_provider = tracer_provider.with_sampler(sampler);
         }
 
-        let mut reader = PeriodicReader::builder(metric_exporter(&settings.otlp, protocol)?);
+        let mut reader =
+            PeriodicReader::builder(metric_exporter(endpoint_for(&METRICS), &headers)?);
         if environment("OTEL_METRIC_EXPORT_INTERVAL").is_none() {
             reader = reader.with_interval(settings.metrics.interval);
         }
@@ -463,7 +495,7 @@ pub fn init(
         );
 
         let logger_provider = settings.log.otlp.then(|| {
-            log_exporter(&settings.otlp, protocol).map(|exporter| {
+            log_exporter(endpoint_for(&LOGS), &headers).map(|exporter| {
                 SdkLoggerProvider::builder()
                     .with_resource(resource)
                     .with_batch_exporter(exporter)
@@ -673,10 +705,30 @@ mod tests {
         otlp.headers
             .insert("x-api-key".to_owned(), "canary\nsecret".to_owned());
 
-        let error = metadata(&otlp).unwrap_err();
+        let error = headers(&otlp, OtlpProtocol::Grpc).err().unwrap();
 
         assert!(matches!(&error, TelemetryError::Header { name } if name == "x-api-key"));
         assert!(!error.to_string().contains("canary"));
+    }
+
+    #[test]
+    fn percent_escapes_follow_the_transport() {
+        let mut otlp = OtlpSettings::default();
+        otlp.headers.insert("x-test".to_owned(), "%0A".to_owned());
+        let Headers::Grpc(metadata) = headers(&otlp, OtlpProtocol::Grpc).unwrap() else {
+            panic!("expected gRPC metadata");
+        };
+        let grpc_value = metadata.get("x-test").unwrap();
+        assert!(grpc_value.is_sensitive());
+        assert_eq!(grpc_value, "%0A");
+
+        for value in ["100%", "key%20value", "%250A", "%ff", "%oops"] {
+            otlp.headers.insert("x-test".to_owned(), value.to_owned());
+            let Headers::Http(values) = headers(&otlp, OtlpProtocol::HttpProtobuf).unwrap() else {
+                panic!("expected HTTP headers");
+            };
+            assert_eq!(values["x-test"], value);
+        }
     }
 
     #[test]

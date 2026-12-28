@@ -63,3 +63,27 @@ fn disabled_sets_up_logs_only_and_a_second_init_is_an_error() {
 
     telemetry.shutdown(Duration::from_secs(1)).unwrap();
 }
+
+#[tokio::test]
+async fn invalid_headers_fail_before_installing_either_transport() {
+    use sisa_telemetry::OtlpProtocol::{Grpc, HttpProtobuf};
+
+    for (protocol, key, value) in [
+        (Grpc, "bad name", "canary"),
+        (Grpc, "x-test", "canary\nvalue"),
+        (HttpProtobuf, "bad name", "canary"),
+        (HttpProtobuf, "x-test", "canary\nvalue"),
+        (HttpProtobuf, "x-test", "canary%0avalue"),
+    ] {
+        let mut settings = TelemetrySettings::default();
+        settings.otlp.protocol = protocol;
+        settings
+            .otlp
+            .headers
+            .insert(key.to_owned(), value.to_owned());
+        let error = sisa_telemetry::init(&settings, resource()).unwrap_err();
+        assert!(matches!(&error, TelemetryError::Header { name } if name == key));
+        assert!(!error.to_string().contains("canary"));
+        assert!(!format!("{error:?}").contains("canary"));
+    }
+}
