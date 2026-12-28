@@ -199,3 +199,29 @@ async fn a_request_id_is_kept_only_when_it_is_short_and_printable() {
     assert_eq!(request_id("spaced"), None);
     assert_eq!(request_id("empty"), None);
 }
+
+#[tokio::test]
+async fn a_transport_failure_keeps_the_original_url_only_in_the_returned_error() {
+    let captured = testing::capture();
+    // Hold the listener open without responding so the request times out.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/orders", listener.local_addr().unwrap());
+    let client = ClientBuilder::new(Client::builder().no_proxy().build().unwrap())
+        .with(TracingMiddleware::default())
+        .build();
+
+    let error = client
+        .put(format!("{url}?token=query-canary"))
+        .timeout(std::time::Duration::from_millis(100))
+        .send()
+        .await
+        .unwrap_err();
+
+    assert!(error.is_timeout());
+    assert_eq!(error.url().unwrap().query(), Some("token=query-canary"));
+    let span = captured.span("PUT").unwrap();
+    assert_eq!(attribute(&span, "url.full"), Some(url));
+    assert!(matches!(span.status, Status::Error { .. }));
+    assert_eq!(attribute(&span, "error.type").as_deref(), Some("_OTHER"));
+    assert!(!format!("{span:?}").contains("query-canary"));
+}
