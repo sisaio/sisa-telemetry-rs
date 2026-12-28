@@ -55,8 +55,8 @@ pretty format has none.
 
 ## Errors on spans
 
-`record_error` sets the span's status to `Error`, with the error and its sources joined by `: `
-as the description, and adds one event:
+`record_error` sets a recording span's status to `Error` and adds one event. The description
+joins the error and up to 32 sources with `: `. If more sources remain, it ends with `: …`.
 
 | Event | Attribute | Holds |
 | --- | --- | --- |

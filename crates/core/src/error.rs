@@ -2,17 +2,27 @@
 
 use std::error::Error;
 
-use opentelemetry::{KeyValue, trace::Status};
+use opentelemetry::{
+    KeyValue,
+    trace::{Status, TraceContextExt},
+};
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 
-// The error and every source under it, outermost first, as one line.
+// Error::source can point back to an earlier error, including itself.
+const MAX_SOURCES: usize = 32;
 fn chain(error: &dyn Error) -> String {
     let mut message = error.to_string();
     let mut source = error.source();
-    while let Some(cause) = source {
+    for _ in 0..MAX_SOURCES {
+        let Some(cause) = source else {
+            return message;
+        };
         message.push_str(": ");
         message.push_str(&cause.to_string());
         source = cause.source();
+    }
+    if source.is_some() {
+        message.push_str(": …");
     }
     message
 }
@@ -20,8 +30,10 @@ fn chain(error: &dyn Error) -> String {
 /// Marks `span` as failed (OpenTelemetry status `Error`) and records the error with its source
 /// chain, as an `exception` event with `exception.message`.
 ///
-/// It writes no log line: log the error where it is handled. Without `sisa_telemetry::init` it
-/// does nothing.
+/// Set the parent or producer link first. Checking whether the span records errors starts
+/// its OpenTelemetry context. A non-recording span skips formatting and source traversal.
+/// A recording span includes up to 32 sources and appends `…` if more remain.
+/// This function writes no log line. Log the error where it is handled.
 ///
 /// ```
 /// use sisa_telemetry_core::record_error;
@@ -33,12 +45,21 @@ fn chain(error: &dyn Error) -> String {
 /// assert!(parse("forty-two").is_err());
 /// ```
 pub fn record_error(span: &tracing::Span, error: &dyn Error) {
+    if span.is_disabled() {
+        return;
+    }
+    let context = span.context();
+    let target = context.span();
+    if !target.is_recording() {
+        return;
+    }
+
     let message = chain(error);
-    span.add_event(
+    target.add_event(
         "exception",
         vec![KeyValue::new("exception.message", message.clone())],
     );
-    span.set_status(Status::error(message));
+    target.set_status(Status::error(message));
 }
 
 #[cfg(test)]

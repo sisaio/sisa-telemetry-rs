@@ -100,9 +100,9 @@ of defense.
   budget of 5 seconds, so a drop can block for up to 10.
 - **An instrument created before `init` is a no-op for the life of the process**, with no error
   and no log line. `init` comes first in `main`, and `testing::capture()` first in a test.
-- **A span's parent can't change once the span has started**, which entering it or calling
-  `inject` on it does. `link_from` and `continue_from` then log a warning and leave the span as
-  it was: no parent, no link.
+- **A span's parent can't change once the span has started.** Entering the span, calling
+  `inject` or calling `record_error` starts it. A later `link_from` or `continue_from` logs a
+  warning and leaves the span unchanged.
 - **Sampling follows the caller by default.** With `parentbased_traceidratio`, a span continued
   from a caller that didn't sample its trace isn't exported, whatever `traces.ratio` is.
 - **Past `metrics.cardinality_limit` attribute sets**, 2000 by default, an instrument's new sets

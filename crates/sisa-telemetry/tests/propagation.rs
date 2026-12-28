@@ -153,3 +153,68 @@ fn record_error_fails_the_span_with_the_source_chain() {
     assert_eq!(event.attributes[0].key.as_str(), "exception.message");
     assert_eq!(event.attributes[0].value.as_str(), message);
 }
+
+#[derive(Debug, Default)]
+struct CountedError {
+    displays: std::cell::Cell<usize>,
+    sources: std::cell::Cell<usize>,
+}
+
+impl fmt::Display for CountedError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.displays.set(self.displays.get() + 1);
+        formatter.write_str("repeated")
+    }
+}
+
+impl std::error::Error for CountedError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.sources.set(self.sources.get() + 1);
+        // Stop even if the implementation loses its bound.
+        (self.sources.get() < 100).then_some(self)
+    }
+}
+
+#[test]
+fn inactive_spans_skip_error_formatting_and_sources() {
+    let error = CountedError::default();
+    record_error(&tracing::Span::none(), &error);
+    tracing::subscriber::with_default(tracing_subscriber::registry(), || {
+        let span = tracing::info_span!("logs_only");
+        assert!(!span.is_disabled());
+        record_error(&span, &error);
+    });
+    assert_eq!(error.displays.get(), 0);
+    assert_eq!(error.sources.get(), 0);
+}
+
+#[test]
+fn record_error_bounds_repeating_sources() {
+    let captured = testing::capture();
+    let error = CountedError::default();
+    record_error(&tracing::info_span!("repeating_error"), &error);
+    let span = captured.span("repeating_error").unwrap();
+    assert_eq!(error.displays.get(), 33);
+    assert_eq!(error.sources.get(), 33);
+    let message = format!("repeated{}: …", ": repeated".repeat(32));
+    assert_eq!(span.status, Status::error(message.clone()));
+    assert_eq!(span.events[0].attributes[0].value.as_str(), message);
+}
+
+#[test]
+fn an_unsampled_parent_skips_error_formatting() {
+    let captured = testing::capture();
+    let headers = HashMap::from([(
+        "traceparent".to_owned(),
+        "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00".to_owned(),
+    )]);
+    let span = tracing::info_span!("unsampled_error");
+    propagation::continue_from(&span, &headers);
+    let error = CountedError::default();
+    record_error(&span, &error);
+    drop(span);
+
+    assert_eq!(error.displays.get(), 0);
+    assert_eq!(error.sources.get(), 0);
+    assert!(captured.span("unsampled_error").is_none());
+}
