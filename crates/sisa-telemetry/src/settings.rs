@@ -151,9 +151,11 @@ pub struct TracesSettings {
     /// traces that start here by `ratio`. `OTEL_TRACES_SAMPLER` wins, with its ratio in
     /// `OTEL_TRACES_SAMPLER_ARG`; `ratio` is then not read.
     pub sampler: TracesSampler,
-    /// The share of traces the ratio samplers keep, from 0.0 to 1.0; a value below keeps none
-    /// and one above keeps all. 1.0 by default, which suits development; set about 0.1 in production, and let the Collector's tail sampling keep every
-    /// error and slow trace.
+    /// The fraction of traces kept by ratio samplers. Defaults to 1.0. Values below zero
+    /// keep none and values above one keep all. At 0.1, about 10% of new traces reach the
+    /// Collector for tail sampling. It cannot recover errors in traces the SDK dropped.
+    /// Use 1.0 to let the Collector decide for every new trace and size it for that volume.
+    /// Parent-based samplers still respect the upstream sampling decision.
     pub ratio: f64,
     /// Whether a database span carries its statement, parameterized and never with its bind
     /// values. Off by default. `init` doesn't read it: the sisa crates that make database spans
