@@ -4,7 +4,7 @@ members = ["crates/*", "examples/*"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 authors = ["Sang Au <auvansang@outlook.com>"]
 edition = "2024"
 rust-version = "1.89"
@@ -34,8 +34,8 @@ todo = "warn"
 
 [workspace.dependencies]
 # The library crates, at the coordinated version.
-sisa-telemetry = { path = "crates/sisa-telemetry", version = "0.1.0" }
-sisa-telemetry-core = { path = "crates/core", version = "0.1.0" }
+sisa-telemetry = { path = "crates/sisa-telemetry", version = "0.2.0" }
+sisa-telemetry-core = { path = "crates/core", version = "0.2.0" }
 
 # The instrumentation API: services and libraries write spans and events with `tracing`.
 tracing = { version = "0.1.44" }
