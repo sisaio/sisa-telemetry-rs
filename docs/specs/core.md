@@ -5,7 +5,7 @@ Status: **Implemented** in 0.1.0 · Published: yes · Label: `area:core` · Comm
 ## Purpose
 
 The small API-only part of Sisa Telemetry, for library crates such as sisa-messaging,
-sisa-caching and sisa-health-checks: trace headers across messages and HTTP, error recording,
+sisa-caching and sisa-healthz: trace headers across messages and HTTP, error recording,
 metric helpers and the shared attribute names. It depends on the OpenTelemetry API, `tracing`
 and `tracing-opentelemetry`. It has no SDK, no exporter, no broker and no HTTP client, and it
 installs nothing: that is the application's job, through

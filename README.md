@@ -2,11 +2,13 @@
 
 [![CI](https://github.com/sisaio/sisa-telemetry-rs/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sisaio/sisa-telemetry-rs/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sisaio/sisa-telemetry-rs/badge)](https://scorecard.dev/viewer/?uri=github.com/sisaio/sisa-telemetry-rs)
+[![codecov](https://codecov.io/gh/sisaio/sisa-telemetry-rs/graph/badge.svg)](https://codecov.io/gh/sisaio/sisa-telemetry-rs)
 [![crates.io](https://img.shields.io/crates/v/sisa-telemetry.svg)](https://crates.io/crates/sisa-telemetry)
 [![docs.rs](https://img.shields.io/docsrs/sisa-telemetry)](https://docs.rs/sisa-telemetry)
-[![MSRV](https://img.shields.io/badge/MSRV-1.89-blue)](https://github.com/sisaio/sisa-telemetry-rs/blob/main/Cargo.toml)
+[![MSRV](https://img.shields.io/crates/msrv/sisa-telemetry)](https://github.com/sisaio/sisa-telemetry-rs/blob/main/Cargo.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/sisaio/sisa-telemetry-rs/blob/main/LICENSE)
 
+<!-- own: readme -->
 OpenTelemetry for Rust services: one `init()` for traces, metrics and logs over OTLP, plus trace
 headers that carry across messaging, for the sisa crates.
 
@@ -105,7 +107,7 @@ handler.handle(message).instrument(span).await
 
 ```toml
 [dev-dependencies]
-sisa-telemetry = { version = "0.1", features = ["testing"] }
+sisa-telemetry = { version = "0.2", features = ["testing"] }
 ```
 
 ```rust,ignore
@@ -116,17 +118,16 @@ place_order("web");
 assert!(captured.span("place_order").is_some());
 assert_eq!(captured.metric("orders.placed").unwrap().total(), 1.0);
 ```
+<!-- end own -->
 
 ## More
 
-- [Docs](https://github.com/sisaio/sisa-telemetry-rs/blob/main/docs/README.md): the
-  architecture, each crate's spec, the formats, the flows, the instrumenting guide and the
-  decisions.
+- [Docs](https://github.com/sisaio/sisa-telemetry-rs/blob/main/docs/README.md): how the crates fit and what
+  they guarantee, each crate's spec, and the decisions.
 - [Roadmap](https://github.com/sisaio/sisa-telemetry-rs/blob/main/ROADMAP.md) and
   [changelog](https://github.com/sisaio/sisa-telemetry-rs/blob/main/CHANGELOG.md).
-- [Contributing](https://github.com/sisaio/sisa-telemetry-rs/blob/main/CONTRIBUTING.md):
-  building, testing and conventions.
-- [Security](https://github.com/sisaio/sisa-telemetry-rs/blob/main/SECURITY.md): reporting
-  a vulnerability.
+- [Contributing](https://github.com/sisaio/sisa-telemetry-rs/blob/main/CONTRIBUTING.md): building, testing
+  and conventions.
+- [Security](https://github.com/sisaio/sisa-telemetry-rs/blob/main/SECURITY.md): reporting a vulnerability.
 
-Rust 1.89 or newer. MIT licensed.
+MIT licensed.
