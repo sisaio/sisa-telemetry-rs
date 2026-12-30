@@ -23,18 +23,22 @@ not in a public issue.
 
 ## What counts
 
+<!-- own: counts -->
 A value from `otlp.headers` reaching a log line, an error message or `Debug` output is a
 vulnerability, as is anything this library puts into a span, a metric or baggage that the
 application didn't give it. What an application itself records, such as a request body in a span
 field or a secret in baggage, is the application's choice, not a vulnerability here; the
 [instrumenting guide](docs/instrumenting.md#7-what-never-goes-into-telemetry) says what to keep
 out.
+<!-- end own -->
 
 ## Verifying a release
 
 Each GitHub release carries the crates' `.crate` files as crates.io serves them, checked against
 a packaging of the tagged source, and a Sigstore bundle with their SLSA build provenance, made by
-the release workflow. Check a downloaded crate with the GitHub CLI:
+the release workflow.
+
+Check a downloaded crate with the GitHub CLI:
 
 ```sh
 gh attestation verify sisa-telemetry-<version>.crate --repo sisaio/sisa-telemetry-rs \

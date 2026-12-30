@@ -22,9 +22,9 @@ word; propose them instead.
       to a private advisory.
 - [ ] **Duplicate.** Search open and closed issues. If one covers it, propose
       `gh issue close <n> --duplicate-of <m>`.
-- [ ] **Bug.** Check for the crate, version, Collector or backend and a reproduction; ask for what is missing
-      in one comment and add `needs-info`. Otherwise reproduce it with a failing test and report
-      whether it reproduces and where the cause is (`file:line`).
+- [ ] **Bug.** Check for the crate, its version, what it talks to and a reproduction; ask for what
+      is missing in one comment and add `needs-info`. Otherwise reproduce it with a failing test
+      and report whether it reproduces and where the cause is (`file:line`).
 - [ ] **Feature request.** Check the [roadmap](../../../ROADMAP.md) and the
       [decisions](../../../docs/adr/README.md). Link the roadmap line if it is
       planned; propose closing as "not planned" with the decision's reason if it conflicts.

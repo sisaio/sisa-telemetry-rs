@@ -27,11 +27,13 @@ labels:
   - { name: "area:ci", color: "f9d0c4", description: "Workflows, release, hooks and tooling.", was: "ci" }
 
   # --- This repository's own ------------------------------------------------------------------
-  # One area per crate, named like the commit scope.
+  # One area per part, named like the commit scope.
+  # own: areas
   - { name: "area:core",      color: "fbca04", description: "sisa-telemetry-core: propagation, record_error, the metric helpers, the attribute names." }
   - { name: "area:telemetry", color: "fbca04", description: "sisa-telemetry: init, the settings, the guard, the exporters and the testing feature." }
   # Set by release-plz on the release PR.
   - { name: "release", color: "c5def5", description: "The release PR that release-plz opens." }
+  # end own
 
 # GitHub's default labels, and Dependabot's per-ecosystem ones. Issues close as "duplicate" or
 # "not planned" instead, a question is answered in its issue, and `type:` says the kind.
