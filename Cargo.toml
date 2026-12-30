@@ -1,3 +1,4 @@
+# own: packages
 # The two library crates and the example service.
 [workspace]
 members = ["crates/*", "examples/*"]
@@ -11,6 +12,7 @@ rust-version = "1.89"
 license = "MIT"
 repository = "https://github.com/sisaio/sisa-telemetry-rs"
 readme = "README.md"
+# end own
 
 # Lints every package takes, through its `[lints] workspace = true`, for all its targets: library,
 # tests, benches and examples. The same block is in every sisaio crate repository.
@@ -22,7 +24,7 @@ missing_debug_implementations = "warn"
 missing_docs = "warn"
 
 # A name means one thing in its scope: a new binding may reuse one only for the same value
-# converted, such as `let name = name.into()`. Names are whole words, so no name is a single
+# converted, such as `let prefix = prefix.into()`. Names are whole words, so no name is a single
 # letter. Library code returns errors: no `unwrap` outside tests (clippy.toml allows it there), and
 # no `dbg!` or `todo!` left behind.
 [workspace.lints.clippy]
@@ -32,6 +34,7 @@ unwrap_used = "warn"
 dbg_macro = "warn"
 todo = "warn"
 
+# own: dependencies
 [workspace.dependencies]
 # The library crates, at the coordinated version.
 sisa-telemetry = { path = "crates/sisa-telemetry", version = "0.2.0" }
@@ -54,7 +57,7 @@ tracing-opentelemetry = { version = "0.34.0", default-features = false }
 # propagators. Only `sisa-telemetry` depends on it.
 opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace", "metrics"] }
 # The OTLP exporters, over gRPC (tonic) and HTTP with protobuf (a blocking reqwest client, which
-# the SDK's own export threads need), with TLS for `https` endpoints.
+# the SDK's own export threads need). Without TLS, so an `https` endpoint doesn't work yet.
 opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "grpc-tonic", "http-proto", "reqwest-blocking-client", "internal-logs"] }
 # The Prometheus reader behind the `prometheus` feature, on the same minor, and the registry and
 # text encoder it fills.
@@ -112,3 +115,4 @@ debug = true
 [profile.profiling]
 inherits = "release"
 debug = "line-tables-only"
+# end own
