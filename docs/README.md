@@ -1,13 +1,16 @@
 # sisa-telemetry docs
 
+<!-- own: intro -->
 sisa-telemetry is two crates. `sisa-telemetry` gives a service one `init()` that sets up traces,
 metrics and logs over OpenTelemetry. `sisa-telemetry-core` gives library crates the small
 API-only part: trace headers across messages and HTTP, error recording, metric helpers and the
 shared attribute names. Together they let a request be followed from the edge through the
 outbox, broker, consumer and job with the same ids and metric names.
+<!-- end own -->
 
 ## Layout
 
+<!-- own: layout -->
 ```text
 docs/
 ├── README.md          this page: the index and the words used everywhere
@@ -19,6 +22,7 @@ docs/
 ├── adr/               architecture decision records: why it is this way
 └── templates/         the crate spec and the flow; the ADR template is in adr/
 ```
+<!-- end own -->
 
 At the repository root: [ROADMAP.md](../ROADMAP.md) for what comes next,
 [CHANGELOG.md](../CHANGELOG.md) for what shipped, [CONTRIBUTING.md](../CONTRIBUTING.md) for the
@@ -27,6 +31,7 @@ coding agents. What each type does for users is in its Rust docs, not here.
 
 ## Where to start
 
+<!-- own: start -->
 | You want to | Read |
 | --- | --- |
 | Instrument a service or a library | [instrumenting.md](instrumenting.md) |
@@ -37,9 +42,11 @@ coding agents. What each type does for users is in its Rust docs, not here.
 | Know why something was chosen, before proposing another way | [adr/](adr/README.md) |
 | Know what's next | [ROADMAP.md](../ROADMAP.md) |
 | Contribute, commit, release | [CONTRIBUTING.md](../CONTRIBUTING.md) |
+<!-- end own -->
 
 ## Words used everywhere
 
+<!-- own: words -->
 | Word | Meaning |
 | --- | --- |
 | **Signal** | One kind of telemetry: traces, metrics or logs |
@@ -55,23 +62,22 @@ coding agents. What each type does for users is in its Rust docs, not here.
 | **Collector** | The OpenTelemetry Collector the service exports to, which batches, samples and routes each signal to a backend |
 | **OTLP** | The OpenTelemetry protocol the exporters speak, over gRPC or HTTP |
 | **Guard** | `TelemetryGuard`, which `init` returns. It flushes and shuts the providers down |
+<!-- end own -->
 
 ## How docs grow
 
 Docs change in the same PR as the code they describe.
 
-1. **A change to what a crate does:** update its page in [specs/](specs/README.md), and the
-   diagram in [flows.md](flows.md) if a step changes.
-2. **A change to a header, an attribute or metric name, a unit, or a setting:** update
-   [formats.md](formats.md). It is part of the public API, so the change is breaking.
-3. **A new way to instrument something:** add a recipe to [instrumenting.md](instrumenting.md),
-   with a test that backs it.
-4. **A new crate:** copy [templates/crate-spec.md](templates/crate-spec.md) to
-   `specs/<crate>.md`, and add it to the [specs index](specs/README.md) and the
-   [crate map](architecture.md#crates).
-5. **A new flow across crates:** add a section to [flows.md](flows.md), in the shape of
-   [templates/flow-spec.md](templates/flow-spec.md).
-6. **A choice that is hard to reverse, or that changes a rule or a dependency:** write an
+1. **A change to what a crate does:** update its page in [specs/](specs/README.md), and the diagram
+   of a flow whose step changes.
+2. **A change to a data format, a setting, a metric or anything else users match on:** update the
+   page that lists it. It is part of the public API, so the change is breaking.
+3. **A new crate:** copy [templates/crate-spec.md](templates/crate-spec.md) to
+   `specs/<crate>.md`, and add it to the [specs index](specs/README.md) and the crate map in
+   [architecture.md](architecture.md).
+4. **A new flow across crates:** describe it in the shape of
+   [templates/flow-spec.md](templates/flow-spec.md), in `flows.md`.
+5. **A choice that is hard to reverse, or that changes a rule or a dependency:** write an
    [ADR](adr/README.md). An accepted ADR is never rewritten; a new one supersedes it.
 
 A spec's `Status` moves from Draft to Accepted to Implemented.

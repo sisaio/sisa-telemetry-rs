@@ -204,7 +204,7 @@ crate's own:
   subscriber is installed. A failed `init` may have built exporters, which are dropped.
 - A header value never appears in `Debug`, in an error or in a log line of this crate.
 - The settings' field names and defaults are part of the public API.
-- The exporters are built without TLS in 0.1.0, so an `https` endpoint doesn't work.
+- The exporters are built without TLS, so an `https` endpoint doesn't work.
 - Only `tracing` events reach the logs: no bridge from the `log` crate is installed.
 - A JSON log line on stdout also carries the sisa-context fields of its spans and the trace and
   span ids at its top level ([Formats](../formats.md#log-lines)); a pretty line doesn't. The

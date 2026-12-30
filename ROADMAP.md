@@ -6,26 +6,15 @@ progress. Each milestone is a release, and the milestones on GitHub come from
 
 | Milestone | Status | Goal |
 | --- | --- | --- |
-| 0.1.0 | Next | The core: `propagation`, `record_error`, the meter and duration-histogram helpers, the attribute names. The main crate: `init` with JSON or pretty logs, OTLP traces and metrics, the W3C propagators, the guard, and the `testing` feature. The [instrumenting guide](docs/instrumenting.md). All of it is built; the release is what is left |
-| 0.2.0 | Planned | The metric catalog and the test that checks every sisa metric against it, the HTTP helpers (a reqwest middleware and a tower layer for axum, tonic and Connect) and a client layer for gRPC and Connect calls, and the Prometheus `/metrics` option |
-| 0.3.0 | Planned | OTLP logs, changing the log filter at runtime, and the sisa-context fields on every event |
+| 0.1.0 | Released | The core: `propagation`, `record_error`, the meter and duration-histogram helpers, the attribute names. The main crate: `init` with JSON or pretty logs, OTLP traces and metrics, the W3C propagators, the guard, and the `testing` feature. The [instrumenting guide](docs/instrumenting.md). |
+| 0.2.0 | Released | The metric catalog and the test that checks every sisa metric against it, the HTTP helpers (a reqwest middleware and a tower layer for axum, tonic and Connect) and a client layer for gRPC and Connect calls, and the Prometheus `/metrics` option |
+| 0.3.0 | Released early, in 0.2.0 | OTLP logs, changing the log filter at runtime, and the sisa-context fields on every event |
 | 0.4.0 | Planned | Grafana dashboards, SLO and alert rules, and a reference Collector configuration |
 | 1.0.0 | Planned | The stable API, after OpenTelemetry Rust tracing leaves beta, so the public API needs no other break |
 
-After 0.1.0 is out, sisa-messaging adopts `sisa-telemetry-core`, and the examples of sisa-caching
-and sisa-health-checks call `init` instead of their own OTLP setup.
-
-## Not in 0.1.0
-
-What the design names and a later milestone ships:
-
-| Item | Milestone |
-| --- | --- |
-| The `sisa.telemetry.export_failures` counter | Not set yet; export failures are log lines until then |
-
 ## Open questions
 
-- **TLS to the Collector.** 0.1.0 builds the exporters without TLS, which suits a Collector
+- **TLS to the Collector.** The exporters are built without TLS, which suits a Collector
   beside the service. An `https` endpoint, as a SaaS backend has, needs a crypto provider (ring
   or aws-lc) picked for both the gRPC and the HTTP exporter.
 
@@ -33,4 +22,5 @@ What the design names and a later milestone ships:
 
 Ideas that wait until users ask for them:
 
+- A `sisa.telemetry.export_failures` counter; an export that fails is a log line today.
 - Profiling, through Pyroscope.

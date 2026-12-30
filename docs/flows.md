@@ -36,7 +36,7 @@ sequenceDiagram
 - The consumer opens one span per message, never one around its poll loop.
 - Each message is its own trace, so a business flow is found across traces by an id on the
   spans. This library doesn't set one: the caller puts `sisa.correlation_id`
-  (`attributes::CORRELATION_ID`) on its span, as sisa-messaging will once it adopts the core.
+  (`attributes::CORRELATION_ID`) on its span.
 
 Why a link and not a parent: [ADR-0007](adr/0007-a-consumed-message-links-to-its-producer.md).
 
@@ -63,4 +63,5 @@ sequenceDiagram
 - Step 5 makes the caller's span the parent, with the caller's sampling decision. Under the
   default sampler, `parentbased_traceidratio`, a caller that didn't sample its trace means the
   server's span isn't exported. Headers with no trace context leave the span as it is.
-- A reqwest middleware and an axum layer that do steps 2 and 5 are planned for 0.2.0.
+- `sisa-telemetry` has a reqwest middleware, and tower layers for clients and servers, that do
+  steps 2 and 5 ([its spec](specs/telemetry.md)).

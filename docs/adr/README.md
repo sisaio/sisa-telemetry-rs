@@ -2,7 +2,7 @@
 
 Short records of significant decisions: why, not only what. The rules:
 
-1. Copy [0000-template.md](0000-template.md) to the next number, such as `0009-short-title.md`.
+1. Copy [0000-template.md](0000-template.md) to the next number, such as `0042-short-title.md`.
 2. Open it as **Proposed** in the PR that needs it. It becomes **Accepted** when the PR merges.
 3. Never rewrite an accepted ADR. Write a new one and mark the old one **Superseded by
    ADR-XXXX**.
@@ -11,6 +11,7 @@ Short records of significant decisions: why, not only what. The rules:
 
 Don't re-propose an accepted decision without new evidence.
 
+<!-- own: records -->
 | # | Decision | Status |
 | --- | --- | --- |
 | [0001](0001-tracing-spans-and-the-opentelemetry-metrics-api.md) | `tracing` spans and events are the instrumentation API for traces and logs; the OpenTelemetry metrics API is the one for metrics | Accepted |
@@ -21,3 +22,4 @@ Don't re-propose an accepted decision without new evidence.
 | [0006](0006-two-crates-core-and-main.md) | Two crates: `sisa-telemetry-core`, API only, for libraries, and `sisa-telemetry` for applications; the test helpers are a feature of the main crate | Accepted |
 | [0007](0007-a-consumed-message-links-to-its-producer.md) | The producer writes W3C trace headers; each consumed message starts a new trace with a link to the producer | Accepted |
 | [0008](0008-minimum-rust-version.md) | The workspace's `rust-version` is 1.89 | Accepted |
+<!-- end own -->

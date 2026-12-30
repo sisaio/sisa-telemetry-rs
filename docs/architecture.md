@@ -1,6 +1,6 @@
 # Architecture
 
-How the crates fit together, as 0.1.0 builds them: the crate map, the signal pipeline, what the
+How the crates fit together: the crate map, the signal pipeline, what the
 library promises, the rules that hold the design together, and how the OpenTelemetry version is
 kept in step. What each crate does is in its [spec](specs/README.md); the headers, names and
 settings are in [Formats](formats.md); [Flows](flows.md) draws a message and a request; and the
@@ -35,7 +35,7 @@ How the other sisa crates use the two:
 | --- | --- | --- | --- |
 | sisa-messaging-rs | `sisa-telemetry-core` | `sisa-telemetry` with `testing` | Publish and consume carry trace headers; tests check the producer link |
 | sisa-caching-rs | Nothing new; keeps the `opentelemetry` API it uses | `sisa-telemetry` with `testing` | The example calls `init`; tests check its metrics |
-| sisa-health-checks-rs | Nothing new | `sisa-telemetry` with `testing` | The same: the example and the metric tests |
+| sisa-healthz-rs | Nothing new | `sisa-telemetry` with `testing` | The same: the example and the metric tests |
 | A service | `sisa-telemetry` | `sisa-telemetry` with `testing` | Calls `init` first thing in `main` |
 
 ## Signal pipeline
@@ -81,7 +81,7 @@ of defense.
 - **A failed export is a log line, not an error in the service.** The gRPC exporter retries, then
   the SDK logs the failure at `ERROR` through `tracing`, once per failed batch, so a Collector
   that stays down logs on every export. Nothing counts these yet; a
-  `sisa.telemetry.export_failures` counter is on the [roadmap](../ROADMAP.md#not-in-010).
+  `sisa.telemetry.export_failures` counter is on the [roadmap](../ROADMAP.md#later).
 - **Logs on stdout don't depend on the export.** They are written by the fmt layer on the thread
   that logs, and block as any write to stdout does.
 - **Only `tracing` events are logged.** `init` installs no bridge from the `log` crate, so a
@@ -108,7 +108,7 @@ of defense.
 - **Past `metrics.cardinality_limit` attribute sets**, 2000 by default, an instrument's new sets
   share one point with the attribute `otel.metric.overflow`: the total stays right and the
   attributes of the extra sets are lost.
-- **No TLS in 0.1.0.** The exporters are built without it, which suits a Collector beside the
+- **No TLS yet.** The exporters are built without it, which suits a Collector beside the
   service. Over gRPC, an `https` endpoint fails `init` with `Exporter`. Over HTTP it is
   untested, and expected to fail at each export rather than at `init`.
 - **gRPC needs a Tokio runtime.** `init` with the gRPC protocol, the default, fails with
